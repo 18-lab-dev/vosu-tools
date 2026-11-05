@@ -255,6 +255,8 @@ struct Native {
     facts: Value,
     rating: Option<Value>,
     timelines: BTreeMap<String, Value>,
+    /// lazer's Invert on a mania replay: Map analysis rates the inverted chart.
+    invert: bool,
 }
 /// The mods an overlay's pp rating uses.
 pub struct RatingMods {
@@ -434,6 +436,11 @@ impl Overlays {
             _ => rosu_pp::model::mode::GameMode::Osu,
         };
         map.convert_mut(mode, &mods.game_mods()).map_err(error)?;
+        let invert = mode == rosu_pp::model::mode::GameMode::Mania
+            && mods.acronyms.as_deref().is_some_and(|acronyms| {
+                use rosu_pp::model::mods::rosu_mods::{GameModIntermode, GameModsIntermode};
+                GameModsIntermode::from_acronyms(acronyms).contains(GameModIntermode::Invert)
+            });
         // osu!stable scores are rated as stable rates them; lazer's need its tick counts (see `publish`).
         let difficulty = mods.difficulty(initial["client"] != "stable");
         let attributes = difficulty.calculate(&map);
@@ -451,6 +458,7 @@ impl Overlays {
             facts,
             rating: None,
             timelines: BTreeMap::new(),
+            invert,
         });
         *self.skin.lock().await = skin;
         self.publish(initial).await?;
@@ -691,9 +699,14 @@ pub(super) async fn ratings(
     if (rate - configured_rate).abs() > 0.000001 {
         return Err(error("Replay ratings use the render's fixed playback rate"));
     }
-    let params = vosu_map_analysis::Params::new(rate, None).map_err(error)?;
     let mut native = state.native.lock().await;
     let native = native.as_mut().ok_or_else(|| error("No replay map"))?;
+    let params = vosu_map_analysis::Params::new(rate, None)
+        .map_err(error)?
+        .with_mods(vosu_map_analysis::official::Mods {
+            bits: 0,
+            invert: native.invert,
+        });
     if path == "v1/beatmap/current" {
         if native.rating.is_none() {
             native.rating = Some(
@@ -862,6 +875,47 @@ mod tests {
             .await
             .unwrap();
         (state, origin, root, task)
+    }
+
+    /// A mania replay with lazer's Invert gets Map analysis ratings of the
+    /// inverted chart, as the map-analysis service gives them.
+    #[tokio::test]
+    async fn map_analysis_ratings_follow_a_mania_replays_invert() {
+        let (state, _origin, root, task) = stand_in("<p>stand-in</p>", true).await;
+        // Two notes per column, so the inverted chart keeps a hold in each.
+        let map = STAND_IN_MAP.replace(
+            "320,192,2000,128,0,2500:0:0:0:0:\n",
+            "320,192,2000,128,0,2500:0:0:0:0:\n64,192,3000,1,0,0:0:0:0:\n192,192,3500,1,0,0:0:0:0:\n320,192,4000,1,0,0:0:0:0:\n",
+        );
+        for (acronyms, invert) in [(None, false), (Some("IN"), true)] {
+            state
+                .configure(
+                    crate::library::MapFiles::Stable(root.join("Songs/1 Test - Stand-in/map.osu")),
+                    map.as_bytes().to_vec(),
+                    RatingMods {
+                        rate: 1.0,
+                        legacy: 0,
+                        acronyms: acronyms.map(str::to_owned),
+                        overrides: DifficultyOverrides::default(),
+                    },
+                    json!({"client": "lazer", "play": {"mode": {"number": 3, "name": "mania"}},
+                        "files": {"background": "bg.png", "audio": "audio.mp3"}, "__render": {}}),
+                    None,
+                )
+                .await
+                .unwrap();
+            let Json(rating) = ratings(
+                State(state.clone()),
+                Path("v1/beatmap/current".to_owned()),
+                Query(BTreeMap::new()),
+            )
+            .await
+            .unwrap();
+            assert_eq!(rating["invert"], invert);
+            assert_eq!(rating["ln"]["holds"], if invert { 3 } else { 1 });
+        }
+        task.abort();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     async fn socket(

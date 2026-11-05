@@ -191,10 +191,10 @@ its source named in the UI):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---  |
 | 1K–2K | | | ✓ | | ✓ | | | | ✓  |
 | 3K | | | ✓ | ✓ | ✓ | ✓ | | | ✓  |
-| 4K | ✓ | | ✓ | ✓ | ✓ | ✓ | | Reform | ✓  |
+| 4K | ✓ | | ✓ | ✓ | ✓ | ✓ | | Reform; LN dan (ours) | ✓  |
 | 5K | ✓ | | ✓ | ✓ | ✓ | ✓ | | | ✓  |
-| 6K | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓  |
-| 7K | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ≈ 7K dan (ours) | ✓  |
+| 6K | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | LN dan (ours) | ✓  |
+| 7K | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ≈ 7K dan (ours); LN dan (ours) | ✓  |
 | 8K | | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓  |
 | 9K–10K | | | ✓ | ✓ | ✓ | ✓ | | | ✓  |
 | 11K–18K | | | | | ✓ | | | | ✓  |
@@ -234,3 +234,14 @@ its source named in the UI):
 Still not done, deliberately: MinaCalc's generic model for 8K+, scaling 4K
 skillsets to other key counts, vendoring Sunny (no licence), and SV detection in
 Interlude patterns.
+
+## Phase 3: LN dans (implemented)
+
+The Dan column's **LN dan (ours)** rates LN charts (30% holds or more) against
+the LN dan ladders players use: the 4K LN Dan Courses (1st–17th), the 6K LN Dan
+Course (Start–Finish) and Jinjin's 7K LN dans (0th–Stellium). MinaCalc reads
+heads only, so each ladder interpolates the in-tool calculator that orders its
+courses best when each course is held out: Quaver on 4K (± 1.2), Prism's LN
+rating on 6K (± 0.6), Prism on 7K (± 0.7). 5K and 8K+ have no LN dan ladder
+here. Method, candidates and sources: `PROVENANCE.md`,
+`calibration-ln-sources.json`.

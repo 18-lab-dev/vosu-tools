@@ -1,5 +1,8 @@
 use crate::{Difficulty, Params, calculate, checksum, interlude, rows};
-use rosu_map::{Beatmap, section::general::GameMode};
+use rosu_map::{
+    Beatmap,
+    section::{general::GameMode, hit_objects::HitObjectKind},
+};
 use serde_json::{Value, json};
 
 pub fn systems(value: Option<&str>) -> Result<(), String> {
@@ -31,8 +34,9 @@ pub fn section(bytes: &[u8], p: Params, start: f32, end: f32) -> Result<Value, S
     if !start.is_finite() || !end.is_finite() || start < 0.0 || end <= start || end > 24001.0 {
         return Err("section requires 0 <= start < end <= 24001 (chart seconds)".into());
     }
-    // Convert first: spinner columns depend on every spinner in the chart.
-    let converted = crate::playable::playable(bytes)?;
+    // Convert (and invert) first: spinner columns depend on every spinner in
+    // the chart, and inverted holds on the next note in their column.
+    let converted = crate::played(bytes, p)?;
     let text = std::str::from_utf8(&converted).map_err(|e| e.to_string())?;
     let mut objects = false;
     let mut clipped = String::with_capacity(text.len());
@@ -60,7 +64,12 @@ pub fn section(bytes: &[u8], p: Params, start: f32, end: f32) -> Result<Value, S
         clipped.push_str(line);
         clipped.push('\n');
     }
-    let rating: Difficulty = calculate(clipped.as_bytes(), p)?;
+    // The clipped chart is already inverted.
+    let mut rating: Difficulty = calculate(
+        clipped.as_bytes(),
+        p.with_mods(crate::official::Mods::default()),
+    )?;
+    rating.invert = p.invert();
     Ok(
         json!({"checksum":checksum(bytes),"start":start,"end":end,"context":"reset_at_start; original chart timestamps; heads in [start,end), complete holds retained","rating":rating}),
     )
@@ -81,7 +90,7 @@ pub fn timeline(
         return Err("window must be 0.1–60s; hop must be 0.05–60s".into());
     }
     let original = bytes;
-    let converted = crate::playable::playable(original)?;
+    let converted = crate::played(original, p)?;
     let bytes: &[u8] = &converted;
     let map = Beatmap::from_bytes(bytes).map_err(|e| e.to_string())?;
     if map.mode != GameMode::Mania {
@@ -90,7 +99,19 @@ pub fn timeline(
     let keys = mania_keys::key_count(map.circle_size)?;
     crate::support(system, keys)?;
     let rows = rows(&map, keys)?;
-    let duration = rows.last().map_or(0.0, |r| r.seconds + 0.001);
+    // The chart ends at its last release, not its last head: under Invert a
+    // column's last head starts nothing, and holds can run far past it.
+    let duration = map
+        .hit_objects
+        .iter()
+        .map(|o| match &o.kind {
+            HitObjectKind::Hold(h) => o.start_time + h.duration,
+            _ => o.start_time,
+        })
+        .fold(None, |end: Option<f64>, t| {
+            Some(end.map_or(t, |e| e.max(t)))
+        })
+        .map_or(0.0, |end| (end / 1000.0) as f32 + 0.001);
     if system == "etterna" {
         return local_msd(original, &rows, keys, p, window, hop, duration);
     }

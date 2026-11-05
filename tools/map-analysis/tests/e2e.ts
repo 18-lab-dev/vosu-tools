@@ -52,8 +52,12 @@ try{
   {chart:'osu-4.osu',native:'osu',played:'taiko'},
   {chart:'osu-4.osu',native:'osu',played:'fruits'},
   {chart:'osu-4.osu',native:'osu',played:'mania'},
- ]){
-  selected=join(import.meta.dir,'fixtures/demo',test.chart);mode=test.native;played=test.played;
+  // lazer's Invert: every system rates the inverted chart, an LN chart.
+  {chart:'mania-4k.osu',native:'mania',played:'mania',mods:'IN'},
+  {chart:'mania-7k.osu',native:'mania',played:'mania',mods:'DTIN'},
+ ] as {chart:string;native:string;played:string;mods?:string}[]){
+  selected=join(import.meta.dir,'fixtures/demo',test.chart);mode=test.native;played=test.played;mods=test.mods??'NM';
+  rate=mods.includes('DT')?1.5:1;
   for(const theme of ['dark','light'])for(const [width,height] of [[1920,1080],[1280,720]]){
    const page=await browser.newPage({viewport:{width,height}});const errors:string[]=[];page.on('pageerror',(error:Error)=>errors.push(error.message));
    await page.goto(server.url.origin);await page.locator('#title:not(:text("No map yet"))').waitFor({timeout:120000});
@@ -68,11 +72,15 @@ try{
    if(clipped)throw Error('pp or pattern readouts are clipped');
    const scroll=await page.evaluate(()=>({height:document.documentElement.scrollHeight,viewport:innerHeight,width:document.documentElement.scrollWidth,viewWidth:innerWidth}));
    if(scroll.height>height+1||scroll.width>width+1)throw Error(`page scroll ${JSON.stringify(scroll)}`);
-   const name=`${test.native}-${test.played}-${theme}-${width}`;
+   if(mods.includes('IN')){
+    const meta=await page.locator('#meta').textContent(),summary=await page.locator('#summary').textContent();
+    if(!meta?.includes('Invert')||!summary?.includes('LN dan'))throw Error(`Invert not applied: ${meta} / ${summary}`);
+   }
+   const name=`${test.native}-${test.played}${test.mods?`-${test.mods}`:''}-${theme}-${width}`;
    await page.screenshot({path:join(out,name+'.png')});receipts.push({name,scroll,errors});await page.close();
   }
  }
- selected=join(import.meta.dir,'fixtures/demo/osu-4.osu');mode=played='osu';
+ selected=join(import.meta.dir,'fixtures/demo/osu-4.osu');mode=played='osu';mods='NM';rate=1;
  const response=await fetch(server.url+'tools/map-analysis/api/v1/beatmap/current?rate=1');const result=await response.json();
  if(result.performance.targets.length!==4||!Number.isFinite(result.stars))throw Error('pp without server-pp failed');
  const removed=await fetch(server.url+`tools/map-analysis/api/v1/beatmap/${result.checksum}/rates`);if(removed.status!==404)throw Error('removed rates route is still present');

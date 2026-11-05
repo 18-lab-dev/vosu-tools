@@ -90,6 +90,31 @@ lazer's own decoder and converter (the `packages/ruleset-convert` oracle) and
 kind) against it, on committed fixtures and, through `VOSU_LAZER_REFERENCE`, on
 local charts.
 
+**Invert (IN) is applied as osu! (lazer) 2026.1005 applies it.** With lazer's
+`ManiaModInvert` among the mods (`mods=IN`, two-letter acronyms like the
+game's `/play/mods/name`), `src/playable.rs` ports `ApplyToBeatmap` after the
+slider/spinner conversion: per column, every object's *start* becomes a hold to
+the next start in that column, shortened by at most a quarter of the beat at the
+next start (`TimingPointAt`, the first timing point before it begins, 1000 ms
+without any) and never below half the gap; a column's last object starts
+nothing. 2026.1005 uses hold starts only; rosu-pp 4.0.1 ports an older Invert
+that also adds hold ends, so IN is never passed to rosu-pp. For official stars
+and pp the native chart is inverted the same way before rosu-pp reads it; a
+converted map is converted by rosu-pp and then inverted with the same
+function. Every mania calculator, LN statistics, the dans, timelines and
+sections then rate the inverted chart; results carry `invert: true`. lazer
+also clears break periods; they stay in `[Events]` here because no calculator
+reads them. `generate.py` records lazer's inverted objects for every fixture
+(`inverted` in `lazer-reference.json`, including the pre-v5 chart
+`objects/invert-4k-v4.osu` with a timing change before the first timing point,
+stacked notes and a slider) and `tests/playable.rs` compares them exactly; on
+2026-11-04 it also matched lazer on the 47 LN dan course charts below. Other
+lazer-only mods (Hold Off, Constant Speed, …) are still refused.
+
+`rosu-map 0.2.1` keeps a pre-v5 chart's times; lazer's decoder shifts them by
+24 ms. A uniform shift changes no rating, so times stay the file's (this also
+lets pre-v5 charts with sliders or spinners convert; they were refused before).
+
 **Long notes contribute heads only.** MinaCalc's `NoteInfo` has only a column
 bitmask and time, not a hold duration or release flag. Etterna's serialized input
 uses tap/hold-head/roll-head rows, not release events. Artificial tail taps would
@@ -169,6 +194,58 @@ ceiling at high rates) or when ≥ 30% of the notes are holds (the Regular cours
 are rice; their hold share is under 2%). `experimental:true` is always set;
 course rules (96%, no pauses) and stamina are not modelled.
 
+## Experimental LN dan models (ours)
+
+Model id: **`ln-dan-courses-quaver4k-prismln6k-prism7k@1`**. One ladder per key
+count, each a piecewise-linear interpolation of one calculator's rate-specific
+value between the charts of an LN dan course ladder:
+
+| Keys | Courses | Calculator | Charts | Held-out MAE / max | Shown |
+| --- | --- | --- | --- | --- | --- |
+| 4K | 4K LN Dan Courses v2 1st–15th, v3 16th (Yokaze), EXTRA 17th (Yeehee) | Quaver | 17 | 0.546 / 1.204 | ± 1.2 |
+| 6K | 6K LN Dan Course, Lower/Upper/Extra Band (Start–Finish) | Prism LN | 15 | 0.341 / 0.597 | ± 0.6 |
+| 7K | Jinjin's 7K LN dans 0th–Zenith, Stellium (LN) | Prism | 15 | 0.210 / 0.724 | ± 0.7 |
+
+The course list (beatmap ids) comes from mania-hub
+`9ab23951357831a0dbbc48da20dd2140f22bd850` `algorithms/player/dan-courses.ts`
+(MIT), plus the 7K LN 0th–2nd (beatmaps 966813–966815, the Phase I set).
+`calibration-ln-sources.json` records every chart's beatmapset/beatmap id,
+title, version, MD5, SHA-256 and value at 1.00×; the charts were downloaded on
+2026-11-04 from `https://osu.ppy.sh/osu/<beatmap id>` and are not
+redistributed. `calibration-ln.json` holds the anchors.
+
+Method. Each candidate already in this tool (osu!mania stars, Quaver,
+Interlude, MinaCalc MSD, and Prism and its LN rating on 6K/7K) was rated on
+every course at 1.00×; the ladder uses the one with the smallest leave-one-out
+error (each interior course predicted from all the others), recorded per
+candidate in the sources file. 4K: Quaver 0.546 MAE, then Interlude 0.633,
+MinaCalc 0.668, stars 0.832. 6K: Prism LN 0.341, Prism 0.458, stars 0.514.
+7K: Prism 0.210, Interlude 0.352, stars 0.355, Prism LN 0.489 (inverted at
+1st/2nd). No 4K candidate increases along the whole ladder (Quaver, Interlude
+and MinaCalc rate v2's 4th and 8th below 3rd and 7th, both far more LN-heavy;
+stars drop at 8th, 12th, 14th and 17th),
+so adjacent courses whose value decreases are pooled into one anchor at their
+mean level and value (isotonic regression): 4K has 15 anchors from 17 courses
+(3rd+4th at 3.5, 7th+8th at 7.5); 6K and 7K increase strictly and pool nothing.
+Values: 4K 7.03–44.74 Quaver, 6K 20.58–40.02 Prism LN, 7K 12.26–46.40 Prism.
+The label is the nearest course ("≈ 11th LN Dan", "≈ Terra LN Dan"); the value
+is the interpolated level (4K counts from 1st = 1, 6K from Start = 0, 7K from
+0th = 0, so Terra is 10 and Gamma 11). `tests/keymodes.rs` re-derives the
+pooling, the anchors and the held-out numbers from the sources file; with
+`VOSU_LN_DAN_DIR` pointing at the 47 charts it reproduces every value.
+
+No estimate is given below 30% holds (`unrated.danln`; the courses hold
+42–98% LNs, and 30% is where the 7K Regular estimate stops), outside the
+course range, or without the calculator's value. Any chart played with Invert
+is LN-heavy. Like the other dans this is similarity to marathon courses, not a
+clear: the held-out error measures how well the calculator orders those
+courses, not single songs, whose error is larger and unmeasured; course rules,
+stamina and breaks are not modelled. mania-hub's own LN dan verdicts are not
+reused: they come from LeoBlack's estimators on Sunny star ratings (no licence),
+and its in-house fallback (`dan-core/src/ln.rs`, vendored only because Prism
+links the crate) is driven by a mirror's star rating, title hints and
+hand-tuned per-course floors.
+
 ## Prism (mania-tracker), Interlude patterns, LN statistics, 7K view
 
 * **Prism 0.25** (6K–8K), vendored unmodified from mania-hub
@@ -245,8 +322,8 @@ checks absolute tolerance 0.0001 to accommodate compiler floating-point variatio
 The package provides a service, thin CLI and browser analysis UI. SQLite in
 `VOSU_TOOL_DATA_DIR/ratings.sqlite3` retains submitted bytes and JSON results.
 Cache identity includes body MD5, exact f32 rate bits, exact f32 score
-bits or absent score, calculator revision/adapter id, the Quaver, Interlude,
-Prism and patterns revisions, and both dan model ids.
+bits or absent score, Invert, calculator revision/adapter id, the Quaver,
+Interlude, Prism and patterns revisions, and the Reform, 7K and LN dan model ids.
 GET lookup can compute new rates from stored bytes. Missing MD5 is 404.
 
 One blocking worker bounds native working sets; sixteen admitted requests bound
@@ -289,10 +366,13 @@ All query times are **chart seconds**, not playback seconds. Read routes:
 `GET /v1/beatmap/<md5>/timeline?rate=&system=etterna&window=12&hop=1`,
 `GET /v1/beatmap/<md5>/section?start=&end=&rate=`.
 `POST /v1/calculate?rate=` accepts raw .osu bytes, up to 1 MiB. CLI file/stdin
-imports use this route; read routes never modify osu! data. `systems` validates
+imports use this route; read routes never modify osu! data. Every route takes
+`mods=` (two-letter acronyms or legacy bits); only `IN` changes a mania chart,
+the rate carries the speed mods. `systems` validates
 comma-separated identifiers; the result retains the fixed comparison schema.
 Results also carry `prism` (6K–8K), `patterns` (3K–10K), `ln` (every key count),
-`view7k` and `dan7k` (7K), with `unrated.<system>` reasons where they do not
+`view7k` and `dan7k` (7K), `danln` (4K, 6K, 7K) and `invert`, with
+`unrated.<system>` reasons where they do not
 apply. Rate points carry `prism` overall; timelines accept `system=` `etterna`,
 `etterna-native`, `prism`, `quaver`, `interlude`, `osu`, `ln` or `nps`.
 
@@ -308,7 +388,9 @@ The response also carries whole-map `overall` and `overall_skills`.
 
 Context is reset for each window; rows in `[start,end)` are rebased by subtracting
 the window start before calculation. Windows are clipped at the chart's edges;
-their actual bounds accompany each sample. This prevents song-position silence
+every timeline ends at the chart's last release (a hold's end), not its last
+head, so the long holds Invert makes after a column's last head stay on it.
+Window bounds accompany each sample. This prevents song-position silence
 from changing local difficulty and avoids inheriting earlier phrase strain.
 There is no post-smoothing or averaging, and short windows do not model the
 stamina demands of a complete chart/course. Local windows are not the same
@@ -372,10 +454,14 @@ play it marks the live position. Manual mode (a typed rate or an opened .osu)
 re-rates the chart on screen by checksum and ignores the game until Follow game.
 Non-mania selections show official attributes and descriptive section timelines (ours), as documented in README.md.
 Defaults come from `settings.json` (follow, readouts shown incl. Prism and the
-7K dan, timeline system,
+7K and LN dans, timeline system,
 window/hop, timeline defaults), read through the bridge or `/tools/<id>/_settings`.
+The LN dan cell appears only on charts with at least 30% holds (or with a
+value); a rice chart has no LN dan to estimate. Under Invert the bar's meta line
+says so, and timelines and sections request the inverted chart.
 It draws Canvas timelines/NPS  without chart libraries.
 Drag a range or enter explicit times to request section ratings. Reform estimates
-are always experimental. No additional dan model is claimed: Companella's rice
+are always experimental. Besides Reform and the 7K Regular and LN dans above,
+no dan model is claimed: Companella's rice
 model needs its trained ONNX and multiple other calculators; its LN calibration
 requires its own LN model, not MSD or Interlude substituted as input.

@@ -61,16 +61,23 @@ Each section records third-party code, data, or assets included in this reposito
   `clock_gettime` that `jsmath` declares comes from our own
   `tools/map-analysis/src/windows_clock.rs` (no third-party code).
 - Official difficulty attributes and accuracy-target pp for all rulesets: rosu-pp 4.0.1, MIT, resolved in Cargo.lock; algorithms ported from lazer `28c846b4d9366484792e27f4729cd1afa2cdeb66` (2025-10-13).
-- Slider and spinner objects in native mania charts: port (translated code) of
-  osu! (lazer) `2026.1005.0-lazer` (`9a10d935b05a3b896f4bd811d620f2023331db93`)
-  `ManiaBeatmapConverter`, `PassThroughPatternGenerator`,
-  `SpinnerPatternGenerator` and `LegacyRandom`, copyright 2025 ppy Pty Ltd, MIT,
-  in `tools/map-analysis/src/playable.rs`; license
+- Slider and spinner objects in native mania charts, and the Invert mod: port
+  (translated code) of osu! (lazer) `2026.1005.0-lazer`
+  (`9a10d935b05a3b896f4bd811d620f2023331db93`) `ManiaBeatmapConverter`,
+  `PassThroughPatternGenerator`, `SpinnerPatternGenerator`, `LegacyRandom`
+  and `ManiaModInvert`, copyright 2025 ppy Pty Ltd, MIT, in
+  `tools/map-analysis/src/playable.rs`; license
   `tools/map-analysis/licenses/osu-MIT.txt`.
 - 7K Regular dan calibration: course chart identities and checksums for
   Jinjin's osu!mania 7K Regular Dan courses are in
   `tools/map-analysis/calibration-7k-sources.json`; the charts are not
   distributed.
+- LN dan calibration: chart identities and checksums for the 4K LN Dan
+  Courses, the 6K LN Dan Course and Jinjin's 7K LN dans are in
+  `tools/map-analysis/calibration-ln-sources.json`; the charts are not
+  distributed. The course list follows aleju03/mania-hub
+  `9ab23951357831a0dbbc48da20dd2140f22bd850`
+  `algorithms/player/dan-courses.ts` (MIT); no code is taken from it.
 - Reform calibration metadata inherited from vosu `4c06922`; course sources
   and checksums are in `tools/map-analysis/calibration-sources.json`. No third-party
   beatmaps or audio are distributed. Synthetic test charts are CC0.

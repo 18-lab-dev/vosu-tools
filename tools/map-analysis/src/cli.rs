@@ -69,9 +69,11 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         query.push_str(&format!("rate={rate}"));
     }
     if let Some(mods) = &args.mods {
+        vosu_map_analysis::official::mods(mods)?;
+        // Acronyms as typed: Invert (IN) has no legacy bit.
         query.push_str(&format!(
             "&mods={}",
-            vosu_map_analysis::official::mods(mods)?
+            mods.to_ascii_uppercase().replace(['+', ',', ' '], "")
         ));
     }
     if let Some(mode) = &args.mode {
@@ -110,7 +112,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .await?
     };
     let header = format!(
-        "{} — {} · {} notes · {}×",
+        "{} — {} · {} notes · {}×{}",
         args.file.as_deref().unwrap_or("Selected beatmap"),
         if result["mode"] == "mania" {
             format!("{}K", result["keys"])
@@ -118,11 +120,22 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             text(&result["mode"])
         },
         result["notes"],
-        number(&result["rate"])
+        number(&result["rate"]),
+        if result["invert"] == true {
+            " · Invert"
+        } else {
+            ""
+        }
     );
     let checksum = result["checksum"]
         .as_str()
         .ok_or("missing beatmap checksum")?;
+    // Timelines and sections rate the same chart: inverted if it was.
+    let mods = if result["invert"] == true {
+        "&mods=IN"
+    } else {
+        ""
+    };
     let result = if args.timeline {
         let system = args
             .systems
@@ -133,14 +146,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or("etterna");
         client
             .own_json::<Value>(&format!(
-                "v1/beatmap/{checksum}/timeline?rate={}&system={system}",
+                "v1/beatmap/{checksum}/timeline?rate={}&system={system}{mods}",
                 result["rate"]
             ))
             .await?
     } else if let Some((start, end)) = args.section {
         client
             .own_json::<Value>(&format!(
-                "v1/beatmap/{checksum}/section?rate={}&start={start}&end={end}",
+                "v1/beatmap/{checksum}/section?rate={}&start={start}&end={end}{mods}",
                 result["rate"]
             ))
             .await?
@@ -293,6 +306,23 @@ fn extras(result: &Value) -> String {
         .filter(|_| result["keys"] == 7)
     {
         out.push_str(&format!("\n7K Regular dan (ours): — ({why})"));
+    }
+    if result["danln"].is_object() {
+        let d = &result["danln"];
+        out.push_str(&format!(
+            "\n{}K LN dan (ours, LN dan courses): {} ({} ± {})",
+            result["keys"],
+            text(&d["label"]),
+            d["value"]
+                .as_f64()
+                .map_or("—".into(), |v| format!("{v:.1}")),
+            number(&d["uncertainty"])
+        ));
+    } else if let Some(why) = result["unrated"]["danln"]["reason"]
+        .as_str()
+        .filter(|_| result["unrated"]["danln"]["scope"] == "estimate")
+    {
+        out.push_str(&format!("\nLN dan (ours): — ({why})"));
     }
     if result["ln"].is_object() {
         let l = &result["ln"];

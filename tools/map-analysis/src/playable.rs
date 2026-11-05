@@ -1,8 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // Port (translated code) of osu! (lazer) 2026.1005.0-lazer
 // (9a10d935b05a3b896f4bd811d620f2023331db93): ManiaBeatmapConverter for
-// native mania maps, PassThroughPatternGenerator, SpinnerPatternGenerator and
-// LegacyRandom. See tools/map-analysis/PROVENANCE.md.
+// native mania maps, PassThroughPatternGenerator, SpinnerPatternGenerator,
+// LegacyRandom and ManiaModInvert. See tools/map-analysis/PROVENANCE.md.
 
 //! A native osu!mania chart as the game plays it, so every calculator rates
 //! the chart that is played.
@@ -17,6 +17,8 @@
 //!
 //! Only those lines are rewritten (objects as `.osu` hold or circle lines);
 //! every other byte is kept, and a chart that needs none is returned unchanged.
+//!
+//! [`invert`] then applies lazer's Invert mod (IN) to such a chart.
 
 use mania_keys::{DEFAULT_CIRCLE_SIZE, MAX_MANIA_KEYS, key_count};
 use rosu_map::{
@@ -206,7 +208,8 @@ fn convert_objects(
     // lazer orders objects by start time, keeping file order on ties; the
     // spinner columns are drawn in that order.
     objects.sort_by(|a, b| a.time.total_cmp(&b.time));
-    let offset = if map.format_version < 5 { 24.0 } else { 0.0 };
+    // No pre-v5 offset: lazer's decoder shifts those charts by 24 ms, but
+    // rosu-map 0.2.1 keeps the file's times, so every time here is the file's.
 
     // ManiaBeatmapConverter: the LegacyRandom seed from the decoder's clamped
     // difficulty (floats, MathF.Round rounds half to even).
@@ -224,7 +227,7 @@ fn convert_objects(
 
     let mut bufs = CurveBuffers::default();
     for (line, mut object) in objects.iter().zip(map.hit_objects) {
-        if (line.time + offset - object.start_time).abs() > 1e-6 {
+        if (line.time - object.start_time).abs() > 1e-6 {
             return Err("cannot match the chart's slider and spinner lines to its objects".into());
         }
         let text = String::from_utf8_lossy(lines[line.index]);
@@ -276,6 +279,95 @@ fn convert_objects(
         }
     }
     Ok(())
+}
+
+/// lazer's `ManiaModInvert.ApplyToBeatmap` on `(column, start time)` objects
+/// in the beatmap's order (sorted by start time, stable). Each column's starts
+/// become holds from one start to the next, shortened by at most a quarter of
+/// the beat at the next start but never below half the gap; a column's last
+/// object starts nothing. Holds contribute only their start: 2026.1005 no
+/// longer adds hold ends as locations (rosu-pp 4.0.1 still does). Returns
+/// `(column, start, duration)` sorted by start time, stable over columns in
+/// order of first appearance, as lazer's `GroupBy` + `OrderBy` do.
+pub fn invert_columns(
+    objects: impl IntoIterator<Item = (u32, f64)>,
+    beat_length_at: impl Fn(f64) -> f64,
+) -> Vec<(u32, f64, f64)> {
+    let mut columns: Vec<(u32, Vec<f64>)> = Vec::new();
+    for (column, start) in objects {
+        match columns.iter_mut().find(|(c, _)| *c == column) {
+            Some((_, starts)) => starts.push(start),
+            None => columns.push((column, vec![start])),
+        }
+    }
+    let mut holds = Vec::new();
+    for (column, mut starts) in columns {
+        starts.sort_by(f64::total_cmp);
+        for pair in starts.windows(2) {
+            let gap = pair[1] - pair[0];
+            let duration = (gap / 2.0).max(gap - beat_length_at(pair[1]) / 4.0);
+            holds.push((column, pair[0], duration));
+        }
+    }
+    holds.sort_by(|a, b| a.1.total_cmp(&b.1));
+    holds
+}
+
+/// A chart from [`playable`] with lazer's Invert mod applied: its
+/// `[HitObjects]` lines are replaced by the inverted holds. Charts that are not
+/// native mania are returned unchanged.
+///
+/// Breaks stay in `[Events]` although lazer clears them: no calculator here
+/// reads break periods.
+pub fn invert(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let map = Beatmap::from_bytes(bytes).map_err(|e| e.to_string())?;
+    if map.mode != GameMode::Mania {
+        return Ok(bytes.to_vec());
+    }
+    let keys = key_count(map.circle_size)?;
+    let mut objects = Vec::with_capacity(map.hit_objects.len());
+    for object in &map.hit_objects {
+        let x = match &object.kind {
+            HitObjectKind::Circle(c) => c.pos.x,
+            HitObjectKind::Hold(h) => h.pos_x,
+            _ => return Err("convert sliders and spinners with playable first".into()),
+        };
+        let column = ((x * keys as f32 / 512.0).floor().max(0.0) as u32).min(keys - 1);
+        objects.push((column, object.start_time));
+    }
+    // TimingPointAt: before the first timing point that one applies; without
+    // any, lazer's default beat (1000 ms).
+    let holds = invert_columns(objects, |time| {
+        map.control_points
+            .timing_point_at(time)
+            .map_or(1000.0, |point| point.beat_len)
+    });
+    let mut out = Vec::with_capacity(bytes.len() + holds.len() * 8);
+    let mut in_objects = false;
+    let mut written = false;
+    for raw in bytes.split_inclusive(|&b| b == b'\n') {
+        let line = String::from_utf8_lossy(raw);
+        let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_objects = line == "[HitObjects]";
+        } else if in_objects {
+            continue;
+        }
+        out.extend_from_slice(raw);
+        if in_objects && !written {
+            if !raw.ends_with(b"\n") {
+                out.push(b'\n');
+            }
+            for &(column, start, duration) in &holds {
+                let x = ((f64::from(column) + 0.5) * 512.0 / f64::from(keys)).floor();
+                out.extend_from_slice(
+                    format!("{x},192,{start},128,0,{}:0:0:0:0:\n", start + duration).as_bytes(),
+                );
+            }
+            written = true;
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

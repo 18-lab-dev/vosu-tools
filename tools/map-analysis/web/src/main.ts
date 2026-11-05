@@ -11,12 +11,12 @@ type Cluster = {pattern:string;specific:[string,number][];bpm:number;mixed:boole
 type Patterns = {category:string;clusters:Cluster[];ln_percent:number;duration:number};
 type LnStats = {notes:number;holds:number;ln_share:number;coverage:number;releases_per_second:number;peak_releases_per_second:number;inverse_share:number|null;offbeat_release_share:number|null;short_share:number|null;indicators:string[]};
 type View7k = {categories:{id:string;label:string;coverage:number;main_bpm:number|null;msd:number|null;msd_source:string}[];ln:{id:string;label:string;value:number|null;unit:string;source:string}[]};
-type Rating = {mode:string;official:{skills:Record<string,number>;source:string};performance:{targets:{accuracy:number;pp:number}[];source:string};checksum:string;title:string;artist:string;version:string;rate:number;keys:number;notes:number;msd:Record<string,number|null>|null;interlude:number|null;quaver:number|null;stars:number|null;unsupported:string|null;dan:Dan|null;prism?:Prism|null;patterns?:Patterns|null;ln?:LnStats|null;view7k?:View7k|null;dan7k?:Dan|null;unrated?:Record<string,Unrated>};
+type Rating = {mode:string;official:{skills:Record<string,number>;source:string};performance:{targets:{accuracy:number;pp:number}[];source:string};checksum:string;title:string;artist:string;version:string;rate:number;keys:number;invert?:boolean;notes:number;msd:Record<string,number|null>|null;interlude:number|null;quaver:number|null;stars:number|null;unsupported:string|null;dan:Dan|null;prism?:Prism|null;patterns?:Patterns|null;ln?:LnStats|null;view7k?:View7k|null;dan7k?:Dan|null;danln?:Dan|null;unrated?:Record<string,Unrated>};
 type Point = {time:number;value:number|null;nps:number};
 type Timeline = {duration:number;units:string;mode?:string;overall?:number|null;unrated?:string|null;window:number;hop:number;points:Point[]};
 const SYSTEMS = ['etterna','etterna-native','prism','quaver','interlude','osu','ln','nps'] as const;
 type System = typeof SYSTEMS[number];
-type Settings = {follow_game:boolean;show_etterna:boolean;show_prism:boolean;show_quaver:boolean;show_interlude:boolean;show_osu:boolean;show_reform:boolean;show_dan7k:boolean;timeline_system:System;local_window:number;local_hop:number;strain_window:number;strain_hop:number};
+type Settings = {follow_game:boolean;show_etterna:boolean;show_prism:boolean;show_quaver:boolean;show_interlude:boolean;show_osu:boolean;show_reform:boolean;show_dan7k:boolean;show_danln:boolean;timeline_system:System;local_window:number;local_hop:number;strain_window:number;strain_hop:number};
 type Notice = {message:string;tone:'busy'|'warn'|'error'};
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const input = (id:string) => $<HTMLInputElement>(id);
@@ -29,7 +29,7 @@ const bounded=(value:unknown,fallback:number,min:number,max:number)=>{const n=Nu
 function normalize(v:Record<string,unknown>={}):Settings {
  return {
   follow_game:flag(v.follow_game,true),show_etterna:flag(v.show_etterna,true),show_prism:flag(v.show_prism,true),show_quaver:flag(v.show_quaver,true),
-  show_interlude:flag(v.show_interlude,true),show_osu:flag(v.show_osu,true),show_reform:flag(v.show_reform,true),show_dan7k:flag(v.show_dan7k,true),
+  show_interlude:flag(v.show_interlude,true),show_osu:flag(v.show_osu,true),show_reform:flag(v.show_reform,true),show_dan7k:flag(v.show_dan7k,true),show_danln:flag(v.show_danln,true),
   timeline_system:SYSTEMS.find(s=>s===v.timeline_system)??'etterna',
   local_window:bounded(v.local_window,12,.1,60),local_hop:bounded(v.local_hop,1,.05,60),
   strain_window:bounded(v.strain_window,1,.1,60),strain_hop:bounded(v.strain_hop,.25,.05,60),
@@ -125,6 +125,9 @@ function cards(r:Rating) {
  add(settings.show_osu,'osu','osu!mania',r.stars,'★',r.official.source);
  dan(settings.show_reform,'reform','Reform',r.dan,d=>[d.label.replace(/^Reform /,''),fmt(d.value)],'Experimental dan estimate from MinaCalc overall MSD (4K); not a certification.');
  dan(settings.show_dan7k,'dan7k','7K dan (ours)',r.dan7k,d=>[d.label.replace(/ Dan$/,''),`${d.value.toFixed(1)} ± ${d.uncertainty?.toFixed(1)??'?'}`],"Our interpolation of MinaCalc 7K MSD between Jinjin's 7K Regular dan courses; ± is the held-out error on those courses. Not a certification.");
+ // LN dans only describe LN charts: a rice chart gets no LN dan cell at all.
+ const lnSource:Record<number,string>={4:'Quaver between the 4K LN Dan Courses (1st–17th)',6:"Prism's LN rating between the 6K LN Dan Course charts (Start–Finish)",7:"Prism between Jinjin's 7K LN dan courses (0th–Stellium)"};
+ if(r.danln||(r.ln?.ln_share??0)>=.3||r.unrated?.danln?.scope==='keys')dan(settings.show_danln,'danln','LN dan (ours)',r.danln,d=>[d.label.replace(/ LN Dan$/,''),`${d.value.toFixed(1)} ± ${d.uncertainty?.toFixed(1)??'?'}`],`Our interpolation of ${lnSource[r.keys]??'a calculator between LN dan courses'}; ± is the held-out error on those courses. Not a certification.`);
  if(notFor.length)target.append(stat(`Not for ${r.keys}K`,notFor.map(n=>n[0]).join(' · '),undefined,notFor.map(n=>`${n[0]}: ${n[1]}`).join(' ')));
  tabs(r);
 }
@@ -331,7 +334,7 @@ async function loadTimeline(id:number) {
   redraw();return;
  }
  const system=$<HTMLSelectElement>('system').value;
- const t=await api<Timeline>(`v1/beatmap/${rating.checksum}/timeline?rate=${rating.rate}&system=${system}&window=${input('window').value}&hop=${input('hop').value}`);
+ const t=await api<Timeline>(`v1/beatmap/${rating.checksum}/timeline?rate=${rating.rate}&system=${system}&window=${input('window').value}&hop=${input('hop').value}${rating.invert?'&mods=IN':''}`);
  if(id!==generation)return;
  timeline=t;redraw();
 }
@@ -364,7 +367,7 @@ async function analyze() {
   fileName=file?file.name:shown?.checksum===r.checksum?fileName:undefined;
   rating=r;analysedKey=follow?`${live.checksum}:${rate}:${live.mods}:${live.mode}`:'';document.body.classList.remove('stale');cards(r);syncSystems(r);
   $('title').textContent=fileName ?? `${r.artist} — ${r.title} [${r.version}]`;$('title').title=`${$('title').textContent} · md5 ${r.checksum}`;
-  $('meta').textContent=`${r.mode==='mania'?`${r.keys}K`:r.mode} · ${r.notes.toLocaleString()} objects · ${r.rate.toFixed(2)}×`;
+  $('meta').textContent=`${r.mode==='mania'?`${r.keys}K`:r.mode} · ${r.notes.toLocaleString()} objects · ${r.rate.toFixed(2)}×${r.invert?' · Invert':''}`;
   await loadTimeline(id);
   status();
  }catch(e){if(id===generation){document.body.classList.toggle('stale',Boolean(rating));status(e instanceof Error?e.message:String(e),'error');}}
@@ -387,7 +390,7 @@ function section() {
   $('section-result').textContent=`Section density (ours): ${fmt(points.length?points.reduce((n,p)=>n+p.nps,0)/points.length:0)} objects/s`;
   return;
  }
- void api<{rating:Rating}>(`v1/beatmap/${r0.checksum}/section?start=${input('start').value}&end=${input('end').value}&rate=${r0.rate}`)
+ void api<{rating:Rating}>(`v1/beatmap/${r0.checksum}/section?start=${input('start').value}&end=${input('end').value}&rate=${r0.rate}${r0.invert?'&mods=IN':''}`)
   .then(result=>{const r=result.rating;$('section-result').textContent=`Etterna ${fmt(r.msd?.overall)}${r.prism?` · Prism ${fmt(r.prism.overall)}`:''} · Quaver ${fmt(r.quaver)} · Interlude ${fmt(r.interlude)} · ${fmt(r.stars)} ★`;})
   .catch(e=>{$('section-result').textContent=e instanceof Error?e.message:String(e);});
 }

@@ -12,20 +12,37 @@ pub fn mode(value: &str) -> Result<GameMode, String> {
         _ => Err("unknown played ruleset".into()),
     }
 }
-pub fn mods(value: &str) -> Result<u32, String> {
+/// Mods as the analysis applies them: legacy bits for rosu-pp, plus lazer's
+/// mania Invert (IN), which has no legacy bit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub bits: u32,
+    pub invert: bool,
+}
+impl std::fmt::Display for Mods {
+    /// Legacy bits, then `IN` when inverted: a cache-key form.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}", self.bits, if self.invert { "IN" } else { "" })
+    }
+}
+/// Two-letter acronyms (`HDDT`, `+IN`) or legacy bits (`72`, no Invert).
+pub fn mods(value: &str) -> Result<Mods, String> {
     if let Ok(bits) = value.parse() {
-        return Ok(bits);
+        return Ok(Mods {
+            bits,
+            invert: false,
+        });
     }
     let value = value.to_ascii_uppercase().replace(['+', ',', ' '], "");
     if value.is_empty() || value == "NM" {
-        return Ok(0);
+        return Ok(Mods::default());
     }
     if !value.is_ascii() || !value.len().is_multiple_of(2) {
         return Err("expected two-letter mods".into());
     }
-    let mut bits = 0;
+    let mut mods = Mods::default();
     for pair in value.as_bytes().chunks_exact(2) {
-        bits |= match pair {
+        mods.bits |= match pair {
             b"NF" => 1,
             b"EZ" => 2,
             b"TD" => 4,
@@ -52,10 +69,14 @@ pub fn mods(value: &str) -> Result<u32, String> {
             b"3K" => 1 << 27,
             b"2K" => 1 << 28,
             b"MR" => 1 << 30,
+            b"IN" => {
+                mods.invert = true;
+                0
+            }
             _ => return Err(format!("unsupported mod {}", String::from_utf8_lossy(pair))),
         };
     }
-    Ok(bits)
+    Ok(mods)
 }
 pub fn calculate(
     bytes: &[u8],
@@ -69,11 +90,27 @@ pub fn calculate(
     if !rate.is_finite() || !(0.5..=2.0).contains(&rate) {
         return Err("rate must be between 0.5 and 2.0".into());
     }
-    let mut map = Beatmap::from_bytes(bytes).map_err(|e| e.to_string())?;
-    let bits = mods(mods_text)?;
-    let played = played.map(mode).transpose()?.unwrap_or(map.mode);
+    let mods = mods(mods_text)?;
+    let bits = mods.bits;
+    let source = Beatmap::from_bytes(bytes).map_err(|e| e.to_string())?;
+    let played = played.map(mode).transpose()?.unwrap_or(source.mode);
+    // Invert applies after conversion (`IApplicableAfterBeatmapConversion`),
+    // and lazer 2026.1005's Invert, not rosu-pp's older one: IN is never
+    // passed to rosu-pp.
+    let invert = mods.invert && played == GameMode::Mania;
+    let native = source.mode == GameMode::Mania;
+    let mut map = if invert && native {
+        // The chart every mania calculator here rates.
+        let chart = crate::playable::invert(&crate::playable::playable(bytes)?)?;
+        Beatmap::from_bytes(&chart).map_err(|e| e.to_string())?
+    } else {
+        source
+    };
     map.convert_mut(played, &bits.into())
         .map_err(|e| e.to_string())?;
+    if invert && !native {
+        invert_converted(&mut map);
+    }
     let attributes = Difficulty::new()
         .mods(bits)
         .clock_rate(rate)
@@ -103,8 +140,38 @@ pub fn calculate(
         })
         .collect();
     Ok(
-        json!({"stars":attributes.stars(),"skills":skills,"performance":{"targets":targets,"source":"rosu-pp 4.0.1 / lazer 2025-10-13"},"source":"rosu-pp 4.0.1 (osu!lazer 2025-10-13 algorithms; current lazer may differ)","mode":match played { GameMode::Osu=>"osu",GameMode::Taiko=>"taiko",GameMode::Catch=>"fruits",GameMode::Mania=>"mania" },"rate":rate,"mods":bits,"objects":map.hit_objects.len()}),
+        json!({"stars":attributes.stars(),"skills":skills,"performance":{"targets":targets,"source":"rosu-pp 4.0.1 / lazer 2025-10-13"},"source":"rosu-pp 4.0.1 (osu!lazer 2025-10-13 algorithms; current lazer may differ)","mode":match played { GameMode::Osu=>"osu",GameMode::Taiko=>"taiko",GameMode::Catch=>"fruits",GameMode::Mania=>"mania" },"rate":rate,"mods":bits,"invert":invert,"objects":map.hit_objects.len()}),
     )
+}
+/// [`crate::playable::invert_columns`] on a map rosu-pp converted to mania
+/// (columns at `x * keys / 512`, like lazer's converted objects).
+fn invert_converted(map: &mut Beatmap) {
+    use rosu_pp::model::hit_object::{HitObject, HitObjectKind, HoldNote, Pos};
+    let keys = map.cs.round().max(1.0);
+    let mut objects: Vec<(u32, f64)> = map
+        .hit_objects
+        .iter()
+        .map(|h| {
+            let column = (h.pos.x * keys / 512.0).floor().clamp(0.0, keys - 1.0) as u32;
+            (column, h.start_time)
+        })
+        .collect();
+    objects.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let points = &map.timing_points;
+    let holds = crate::playable::invert_columns(objects, |time| {
+        let i = points.partition_point(|p| p.time <= time).saturating_sub(1);
+        points.get(i).map_or(1000.0, |p| p.beat_len)
+    });
+    map.hit_objects = holds
+        .into_iter()
+        .map(|(column, start_time, duration)| HitObject {
+            pos: Pos::new((column as f32 + 0.5) * 512.0 / keys, 192.0),
+            start_time,
+            kind: HitObjectKind::Hold(HoldNote { duration }),
+        })
+        .collect();
+    map.hit_sounds.clear();
+    map.breaks.clear();
 }
 
 #[cfg(test)]
@@ -112,9 +179,18 @@ mod tests {
     use super::*;
     #[test]
     fn mod_parser_does_not_ignore_unknown_mods() {
-        assert_eq!(mods("HDDT").unwrap(), 72);
-        assert_eq!(mods("NC").unwrap(), 576);
+        assert_eq!(mods("HDDT").unwrap().bits, 72);
+        assert_eq!(mods("NC").unwrap().bits, 576);
+        assert_eq!(
+            mods("+DTIN").unwrap(),
+            Mods {
+                bits: 64,
+                invert: true
+            }
+        );
         assert!(mods("XX").is_err());
+        // Key mods start with a digit; they are not legacy bits.
+        assert_eq!(mods("4K").unwrap().bits, 1 << 15);
     }
     #[test]
     fn official_attributes_cover_all_modes_and_rates() {

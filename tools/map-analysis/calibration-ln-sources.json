@@ -1,0 +1,667 @@
+{
+  "model": "ln-dan-courses-quaver4k-prismln6k-prism7k@1: per key count, piecewise-linear interpolation of one calculator at 1.00x between the course charts, adjacent courses pooled (averaged) where the value decreases (isotonic regression)",
+  "retrieved": "2026-11-04",
+  "download": "https://osu.ppy.sh/osu/<beatmap id> (the chart as published on osu!); verify each chart by MD5. Charts are not redistributed.",
+  "course_list": "mania-hub 9ab23951357831a0dbbc48da20dd2140f22bd850 algorithms/player/dan-courses.ts (MIT), plus 7K LN 0th-2nd (beatmaps 966813-966815) from the same Phase I set",
+  "pass_rule": "course rules (accuracy bar, no pauses) are not modelled",
+  "ladders": {
+    "4": {
+      "courses": "4K LN Dan Courses v2 (1st-15th, beatmapsets 891143, 891152, 891157, 891164, 1116467), v3 Extra (16th, 2243057) and EXTRA (17th, 2340696) by _underjoy and others",
+      "calculator": "quaver",
+      "charts": [
+        {
+          "level": 1,
+          "dan": "1st",
+          "beatmapset": 891143,
+          "beatmap": 1862813,
+          "title": "4K LN Dan Courses v2 - Level 1 -",
+          "version": "1st Dan (Marathon)",
+          "md5": "9d85e749d23867de0de4c386f1bcd9c4",
+          "sha256": "e25bae0312752936aa11a862d152960885ad0e14e47e521264b3c31fd1982ef3",
+          "value_1x": 7.02557897567749
+        },
+        {
+          "level": 2,
+          "dan": "2nd",
+          "beatmapset": 891143,
+          "beatmap": 1862814,
+          "title": "4K LN Dan Courses v2 - Level 1 -",
+          "version": "2nd Dan (Marathon)",
+          "md5": "6225fbaff7826864d3d0dcb969748ba2",
+          "sha256": "5f0af1bc3e950bab03b37b939c72cd6af35507cafed5f611b227831a6318c6bd",
+          "value_1x": 11.520421028137207
+        },
+        {
+          "level": 3,
+          "dan": "3rd",
+          "beatmapset": 891143,
+          "beatmap": 1862815,
+          "title": "4K LN Dan Courses v2 - Level 1 -",
+          "version": "3rd Dan (Marathon)",
+          "md5": "a10badbb0221cd980074af52985394f2",
+          "sha256": "d076bdfc091ae8d8007db7ee6fa728ea5364eeee14e0903a69507c10d93c8e36",
+          "value_1x": 15.996386528015137
+        },
+        {
+          "level": 4,
+          "dan": "4th",
+          "beatmapset": 891143,
+          "beatmap": 1862816,
+          "title": "4K LN Dan Courses v2 - Level 1 -",
+          "version": "4th Dan (Marathon)",
+          "md5": "c3004678a64284311c4b8122b9c24c95",
+          "sha256": "fa35c6ab0e7729de2634d5c03e42512b061affc9ad27d17538fee1b2d1b0070f",
+          "value_1x": 15.399688720703125
+        },
+        {
+          "level": 5,
+          "dan": "5th",
+          "beatmapset": 891152,
+          "beatmap": 1862832,
+          "title": "4K LN Dan Courses v2 - Level 2 -",
+          "version": "5th Dan (Marathon)",
+          "md5": "5d0bb157a5a15366e5b3f618c46a4dbc",
+          "sha256": "3674262a04387d3bb9892323a0b009967e9b3a62222ba1cd33d36dee743cfa90",
+          "value_1x": 18.327171325683594
+        },
+        {
+          "level": 6,
+          "dan": "6th",
+          "beatmapset": 891152,
+          "beatmap": 1862833,
+          "title": "4K LN Dan Courses v2 - Level 2 -",
+          "version": "6th Dan (Marathon)",
+          "md5": "3e48a802afa52dd968af5e873db2d11f",
+          "sha256": "e8c370d732a3184b20fa500485e6ec019f93d10399bb42f270e170feb44e1b46",
+          "value_1x": 20.01304054260254
+        },
+        {
+          "level": 7,
+          "dan": "7th",
+          "beatmapset": 891152,
+          "beatmap": 1862834,
+          "title": "4K LN Dan Courses v2 - Level 2 -",
+          "version": "7th Dan (Marathon)",
+          "md5": "805603dbe1ffa54cc3e1de40a46db30f",
+          "sha256": "fe011c76e1f8080d130fc262379feb008a16df74d63a336d3d75f9df56f2285b",
+          "value_1x": 25.859952926635742
+        },
+        {
+          "level": 8,
+          "dan": "8th",
+          "beatmapset": 891157,
+          "beatmap": 1862842,
+          "title": "4K LN Dan Courses v2 - Level 3 -",
+          "version": "8th Dan (Marathon)",
+          "md5": "c5de0708efdb56b4081e6f922e82ca1f",
+          "sha256": "faa9659b4afd48634024a85d3301248cccef384adb787eb93ad16c70dcb3988b",
+          "value_1x": 24.760122299194336
+        },
+        {
+          "level": 9,
+          "dan": "9th",
+          "beatmapset": 891157,
+          "beatmap": 1862843,
+          "title": "4K LN Dan Courses v2 - Level 3 -",
+          "version": "9th Dan (Marathon)",
+          "md5": "72424bc96cdcfc9093d8c131ac049cca",
+          "sha256": "ae8ef8364d5d05fccf2ed5d6571bcfe05bfe7ccbdb1a42bf3a8fb0b8cff01f77",
+          "value_1x": 31.35091209411621
+        },
+        {
+          "level": 10,
+          "dan": "10th",
+          "beatmapset": 891157,
+          "beatmap": 1862841,
+          "title": "4K LN Dan Courses v2 - Level 3 -",
+          "version": "10th Dan (Marathon)",
+          "md5": "90bba68a15429f745702dbf1d17664c2",
+          "sha256": "9e9d59bdc8a2c38713d12954f20fc6b904582d6f2293299b535f2af2ea27d2a7",
+          "value_1x": 35.249393463134766
+        },
+        {
+          "level": 11,
+          "dan": "11th",
+          "beatmapset": 891164,
+          "beatmap": 1862874,
+          "title": "4K LN Dan Courses v2 - Extra Level -",
+          "version": "11th Dan - Yoake (Marathon)",
+          "md5": "c81ab2651fb6746d6af37f53e8830105",
+          "sha256": "b68cf40da359afc4766d270a59561c8f6fe507a5a075be619ed13dd19aff1144",
+          "value_1x": 37.51700210571289
+        },
+        {
+          "level": 12,
+          "dan": "12th",
+          "beatmapset": 891164,
+          "beatmap": 1862875,
+          "title": "4K LN Dan Courses v2 - Extra Level -",
+          "version": "12th Dan - Yuugure (Marathon)",
+          "md5": "ec14ce28a853cf7ac1e74adbed61a820",
+          "sha256": "c6a624bdf9d469786524e6661682bfeeed56064e2b5388761060ae8200301ca6",
+          "value_1x": 38.68828201293945
+        },
+        {
+          "level": 13,
+          "dan": "13th",
+          "beatmapset": 891164,
+          "beatmap": 1862876,
+          "title": "4K LN Dan Courses v2 - Extra Level -",
+          "version": "13th Dan - Yoru (Marathon)",
+          "md5": "9068585a3e2874492da1f9a1e080d86b",
+          "sha256": "cd0fec32121b1bcee5b76e1e0a975dd28d71c5cc51fc2fed21c58e9f7d607390",
+          "value_1x": 39.59650802612305
+        },
+        {
+          "level": 14,
+          "dan": "14th",
+          "beatmapset": 1116467,
+          "beatmap": 2332319,
+          "title": "4K LN Dan Courses v2 - FINAL -",
+          "version": "14th Dan - Yami (Marathon)",
+          "md5": "6bd4f93291d68ec74c009a7ff94c1d40",
+          "sha256": "c9153781895ee7a43cf6e9046ee75ace49a989f012e9f695f107fb5769ca4431",
+          "value_1x": 42.46345901489258
+        },
+        {
+          "level": 15,
+          "dan": "15th",
+          "beatmapset": 1116467,
+          "beatmap": 2332320,
+          "title": "4K LN Dan Courses v2 - FINAL -",
+          "version": "15th Dan - Yume (Marathon)",
+          "md5": "bb1590cce46fd65a548541fe8c38a317",
+          "sha256": "7ccd874d656637f75c100056d9f7e179a89e71a003bfd43460b05995a0b210eb",
+          "value_1x": 43.231754302978516
+        },
+        {
+          "level": 16,
+          "dan": "16th",
+          "beatmapset": 2243057,
+          "beatmap": 4767800,
+          "title": "4K LN Dan Courses v3 - Extra Level -",
+          "version": "16th Dan  - Yokaze (Marathon)",
+          "md5": "041aca3e0d3d2e626b0923c950486462",
+          "sha256": "d6f723fe11ad10144262f5453556011278efb8675c3a49ff43dddba58eea59b2",
+          "value_1x": 43.56614303588867
+        },
+        {
+          "level": 17,
+          "dan": "17th",
+          "beatmapset": 2340696,
+          "beatmap": 5029140,
+          "title": "4K LN Dan Courses - EXTRA -",
+          "version": "17th Dan - Yeehee (Marathon)",
+          "md5": "024671ab165facc840a49f0b05fdbae0",
+          "sha256": "e0becce0135b8a0fc7af11752876ff850388e6ba8689ecdd39be054836799833",
+          "value_1x": 44.742332458496094
+        }
+      ],
+      "held_out": {
+        "method": "leave-one-out: each interior course predicted from the pooled interpolation of all the others",
+        "mae": 0.546,
+        "rmse": 0.684,
+        "max": 1.204,
+        "uncertainty_shown": 1.2
+      },
+      "candidates": {
+        "osu!mania stars": {
+          "decreasing_steps": 4,
+          "held_out_mae": 0.832,
+          "held_out_max": 1.434,
+          "unpredictable": 1
+        },
+        "Quaver": {
+          "decreasing_steps": 2,
+          "held_out_mae": 0.546,
+          "held_out_max": 1.204,
+          "unpredictable": 0
+        },
+        "Interlude": {
+          "decreasing_steps": 2,
+          "held_out_mae": 0.633,
+          "held_out_max": 1.481,
+          "unpredictable": 0
+        },
+        "MinaCalc MSD": {
+          "decreasing_steps": 2,
+          "held_out_mae": 0.668,
+          "held_out_max": 1.508,
+          "unpredictable": 0
+        }
+      }
+    },
+    "6": {
+      "courses": "6K LN Dan Course, Lower/Upper/Extra Band (beatmapsets 1204287, 1234351, 1255809)",
+      "calculator": "prism-ln",
+      "charts": [
+        {
+          "level": 0,
+          "dan": "Start",
+          "beatmapset": 1204287,
+          "beatmap": 2507666,
+          "title": "6K LN Dan Course - Lower Band",
+          "version": "0th Dan - Start",
+          "md5": "330ace4b69873781edd2cc2764d30091",
+          "sha256": "4b49909c1090e2df7784021b0daab0197fe4e60ebe9605f92d63112e030896a6",
+          "value_1x": 20.58426241335488
+        },
+        {
+          "level": 1,
+          "dan": "1st",
+          "beatmapset": 1204287,
+          "beatmap": 2507667,
+          "title": "6K LN Dan Course - Lower Band",
+          "version": "1st Dan",
+          "md5": "6d63d09e89843db923ca491915189fba",
+          "sha256": "8df67083c469ad56115986cafb0ebd98f50c44d42031216a36feac733edd80d2",
+          "value_1x": 21.088941637943233
+        },
+        {
+          "level": 2,
+          "dan": "2nd",
+          "beatmapset": 1204287,
+          "beatmap": 2507668,
+          "title": "6K LN Dan Course - Lower Band",
+          "version": "2nd Dan",
+          "md5": "4ada0d7c9502a7f5327143f378ec4e3b",
+          "sha256": "b78587853a844ec87db5a349562bd457bd1208de1de04afca7027b114566ca9a",
+          "value_1x": 21.31138651513036
+        },
+        {
+          "level": 3,
+          "dan": "3rd",
+          "beatmapset": 1204287,
+          "beatmap": 2507669,
+          "title": "6K LN Dan Course - Lower Band",
+          "version": "3rd Dan",
+          "md5": "bb2768045cbd2e833bdc12b9bc7866d5",
+          "sha256": "eb101307eb69c6b970e8d7641f4528a15353b52ec235e315f9f247ca66fd4abe",
+          "value_1x": 21.682171940934584
+        },
+        {
+          "level": 4,
+          "dan": "4th",
+          "beatmapset": 1204287,
+          "beatmap": 2507670,
+          "title": "6K LN Dan Course - Lower Band",
+          "version": "4th dan",
+          "md5": "af907183257c578aacffb292477ee4b0",
+          "sha256": "3fa588808727415914f250d16c38331a1192d6937daa64af044265ccab89565b",
+          "value_1x": 22.796806188210347
+        },
+        {
+          "level": 5,
+          "dan": "5th",
+          "beatmapset": 1234351,
+          "beatmap": 2565958,
+          "title": "6K LN Dan Course - Upper Band",
+          "version": "5th Dan",
+          "md5": "65dfdd4fa2e7ad37e561bd289a419ee0",
+          "sha256": "5634b543f63ca20b887b078066fe3de12105ac1fbffd563c20e35b5ed97feee6",
+          "value_1x": 25.552478983134996
+        },
+        {
+          "level": 6,
+          "dan": "6th",
+          "beatmapset": 1234351,
+          "beatmap": 2565959,
+          "title": "6K LN Dan Course - Upper Band",
+          "version": "6th Dan",
+          "md5": "7bd65a26088e58e28cfdcb7c8ad78ebe",
+          "sha256": "58c4e8ddf7b28467b2ca9ebb6f2521ad6824d0483505ec49a64fae42adf0b6a2",
+          "value_1x": 27.277535143525114
+        },
+        {
+          "level": 7,
+          "dan": "7th",
+          "beatmapset": 1234351,
+          "beatmap": 2565960,
+          "title": "6K LN Dan Course - Upper Band",
+          "version": "7th Dan",
+          "md5": "86302394e59eb9a5cd72637d0a68036a",
+          "sha256": "a73f9d5db8d49e03ab42dc3c21f2c0cc38f215910408633acc7d93618e7287ce",
+          "value_1x": 27.71255428905964
+        },
+        {
+          "level": 8,
+          "dan": "8th",
+          "beatmapset": 1234351,
+          "beatmap": 2565961,
+          "title": "6K LN Dan Course - Upper Band",
+          "version": "8th Dan",
+          "md5": "572e41eaf1bf655d88753da6b8df6f3e",
+          "sha256": "4408539270dcf596f7aee118ad4c003e57c4d438ef92c07c28e3bbeb25bf5a4f",
+          "value_1x": 28.16018841149013
+        },
+        {
+          "level": 9,
+          "dan": "9th",
+          "beatmapset": 1234351,
+          "beatmap": 2565962,
+          "title": "6K LN Dan Course - Upper Band",
+          "version": "9th Dan",
+          "md5": "7f4828bd3230d190ab6faa34ee8fbd45",
+          "sha256": "36c69a7cb7a28d31475e3741ec3a786b8037278b2e1b481f376e24481cb587ba",
+          "value_1x": 28.941712435073196
+        },
+        {
+          "level": 10,
+          "dan": "Terra",
+          "beatmapset": 1255809,
+          "beatmap": 2609884,
+          "title": "6K LN Dan Course - Extra Band",
+          "version": "10th Dan - Terra",
+          "md5": "5c0b5c403b6700dd41e2ea87ab5c4f33",
+          "sha256": "6fb5f9f965f0692c62df34730e9edc3d99f419d4694426c91076115660220731",
+          "value_1x": 31.49122265827477
+        },
+        {
+          "level": 11,
+          "dan": "Celestial",
+          "beatmapset": 1255809,
+          "beatmap": 2609885,
+          "title": "6K LN Dan Course - Extra Band",
+          "version": "11th Dan - Celestial",
+          "md5": "fbd097b7f6d396c30034e32eddf59440",
+          "sha256": "49e62605d975dadd4056b4df33c52963ea8717ae858eedc26a049c0b85044131",
+          "value_1x": 32.99205252685202
+        },
+        {
+          "level": 12,
+          "dan": "Mystery",
+          "beatmapset": 1255809,
+          "beatmap": 2609886,
+          "title": "6K LN Dan Course - Extra Band",
+          "version": "12th Dan - Mystery",
+          "md5": "b93b8ca8ffb1eb23d907e471a36d5964",
+          "sha256": "d18eb4e72ce090103fee4f936854bbbba0fb6d1ddb3c81661e32087ee2ae87a7",
+          "value_1x": 36.19061223455503
+        },
+        {
+          "level": 13,
+          "dan": "Nihility",
+          "beatmapset": 1255809,
+          "beatmap": 2609887,
+          "title": "6K LN Dan Course - Extra Band",
+          "version": "13th Dan - Nihility",
+          "md5": "599fd026cbc4d749a2465b672cf98185",
+          "sha256": "47d5a74202368ba4fa74c617a8bc48e799cc6071c95c261808f388b9d81d69b8",
+          "value_1x": 37.64976790705578
+        },
+        {
+          "level": 14,
+          "dan": "Finish",
+          "beatmapset": 1255809,
+          "beatmap": 2609888,
+          "title": "6K LN Dan Course - Extra Band",
+          "version": "14th Dan - Finish",
+          "md5": "ee5c6e181deaa4a77d39953ccc2934be",
+          "sha256": "7a3d70012cc593375200dd297a289032eecbacd0c3c49e4a8881a81e564751e2",
+          "value_1x": 40.01708235944621
+        }
+      ],
+      "held_out": {
+        "method": "leave-one-out: each interior course predicted from the pooled interpolation of all the others",
+        "mae": 0.341,
+        "rmse": 0.372,
+        "max": 0.597,
+        "uncertainty_shown": 0.6
+      },
+      "candidates": {
+        "osu!mania stars": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.514,
+          "held_out_max": 0.985,
+          "unpredictable": 1
+        },
+        "Quaver": {
+          "decreasing_steps": 3,
+          "held_out_mae": 0.755,
+          "held_out_max": 1.705,
+          "unpredictable": 1
+        },
+        "Interlude": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.614,
+          "held_out_max": 1.021,
+          "unpredictable": 0
+        },
+        "MinaCalc MSD": {
+          "decreasing_steps": 3,
+          "held_out_mae": 0.829,
+          "held_out_max": 1.84,
+          "unpredictable": 0
+        },
+        "Prism": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.458,
+          "held_out_max": 1.219,
+          "unpredictable": 0
+        },
+        "Prism LN": {
+          "decreasing_steps": 0,
+          "held_out_mae": 0.341,
+          "held_out_max": 0.597,
+          "unpredictable": 0
+        }
+      }
+    },
+    "7": {
+      "courses": "Jinjin's osu!mania 7K LN Dan courses (Phase I 0th-3rd, Phase II 4th-8th, Phase III 9th-Zenith; Stellium from Dan Phase IV)",
+      "calculator": "prism",
+      "charts": [
+        {
+          "level": 0,
+          "dan": "0th",
+          "beatmapset": 450649,
+          "beatmap": 966813,
+          "title": "LN Dan Phase I",
+          "version": "0th Dan (Marathon)",
+          "md5": "04f95ed271f790090e53dbe7eff50dbd",
+          "sha256": "13afb364c0b136782efe4148ba3fbfceba90357e003d3d4d0f3902ac3e977faa",
+          "value_1x": 12.262829424256086
+        },
+        {
+          "level": 1,
+          "dan": "1st",
+          "beatmapset": 450649,
+          "beatmap": 966814,
+          "title": "LN Dan Phase I",
+          "version": "1st Dan (Marathon)",
+          "md5": "d362b5025667785becb1dbd18e55a963",
+          "sha256": "5539f74bfac88a6b3465dbe7d411a51b31a94f8c4ebd39238f114bb1640b24cc",
+          "value_1x": 12.726659959781905
+        },
+        {
+          "level": 2,
+          "dan": "2nd",
+          "beatmapset": 450649,
+          "beatmap": 966815,
+          "title": "LN Dan Phase I",
+          "version": "2nd Dan (Marathon)",
+          "md5": "f80fc0aa5c1ea84faf8919874f37be86",
+          "sha256": "8117996d5b8b894642e51c0e1e91a41001ae589faa0d7f6ef0893cf5a7e5b400",
+          "value_1x": 15.619094849934736
+        },
+        {
+          "level": 3,
+          "dan": "3rd",
+          "beatmapset": 450649,
+          "beatmap": 966816,
+          "title": "LN Dan Phase I",
+          "version": "3rd Dan (Marathon)",
+          "md5": "1052047a32fa9cc8d4105723e330ada0",
+          "sha256": "904f3c8a7335e552657876272debd39ad0037d25d35beedf3f21109c8c7d3916",
+          "value_1x": 18.355752977806834
+        },
+        {
+          "level": 4,
+          "dan": "4th",
+          "beatmapset": 895138,
+          "beatmap": 1875999,
+          "title": "LN Dan Phase II",
+          "version": "4th Dan",
+          "md5": "173928678c78d1fa6cff5d8ca2c07169",
+          "sha256": "466cb83e38210692055dc6a2cea8c65b459c9df128629a8d79f4c26414d7f7ea",
+          "value_1x": 21.320363091080612
+        },
+        {
+          "level": 5,
+          "dan": "5th",
+          "beatmapset": 895138,
+          "beatmap": 1872112,
+          "title": "LN Dan Phase II",
+          "version": "5th Dan",
+          "md5": "c84c3b7ace5d36c587c269aab33a0c1c",
+          "sha256": "052db81f1dd5366b2c57fbb8e6fa5d6a5486972ac77084d1db759d0b134cd5a8",
+          "value_1x": 24.90922969596667
+        },
+        {
+          "level": 6,
+          "dan": "6th",
+          "beatmapset": 895138,
+          "beatmap": 1872902,
+          "title": "LN Dan Phase II",
+          "version": "6th Dan",
+          "md5": "8aea034ea3f511394c36dcb7adb5ea9c",
+          "sha256": "db7606b4b2f8dd5257a8d7f90f1d98700fbd9101da8239add19f7a8afac11158",
+          "value_1x": 26.750260238694562
+        },
+        {
+          "level": 7,
+          "dan": "7th",
+          "beatmapset": 895138,
+          "beatmap": 1870418,
+          "title": "LN Dan Phase II",
+          "version": "7th Dan",
+          "md5": "a90a6084127cb966436c1a78e5a5bc7f",
+          "sha256": "5e1fa2bc9f15f965475ffd7d25fd10583012800e334051e3f574247683228d83",
+          "value_1x": 28.058838653242578
+        },
+        {
+          "level": 8,
+          "dan": "8th",
+          "beatmapset": 895138,
+          "beatmap": 1877529,
+          "title": "LN Dan Phase II",
+          "version": "8th Dan",
+          "md5": "58d31463a6ff83551d7571b1e63acba6",
+          "sha256": "33d7491f94461452f1007456bcaa124f5e73576a812fda5ef2a920b0abbdeac6",
+          "value_1x": 30.290114225636184
+        },
+        {
+          "level": 9,
+          "dan": "9th",
+          "beatmapset": 1220647,
+          "beatmap": 2539251,
+          "title": "LN Dan Phase III",
+          "version": "9th Dan",
+          "md5": "09546ec514f9fa60549a4e08478582a6",
+          "sha256": "dc5bd9f735604977378cf5ce29f034721711c41b29752ad5587a3909b52008fc",
+          "value_1x": 31.667067686041488
+        },
+        {
+          "level": 10,
+          "dan": "10th",
+          "beatmapset": 1220647,
+          "beatmap": 2545327,
+          "title": "LN Dan Phase III",
+          "version": "10th Dan",
+          "md5": "95862ed585b86ccf0a2dd2b0298f19aa",
+          "sha256": "4b4ec7f836019741f1f628b26060f849679afc48cf4e2a246ef1e37fb9136538",
+          "value_1x": 32.749420726043745
+        },
+        {
+          "level": 11,
+          "dan": "Gamma",
+          "beatmapset": 1220647,
+          "beatmap": 2556940,
+          "title": "LN Dan Phase III",
+          "version": "Gamma Dan",
+          "md5": "7bf64c587c2966db05e4bf44e8c78d72",
+          "sha256": "fc8c91868c2f0c6b1858633eba0a7221c90a805af5fbdba8ce5f89699d514647",
+          "value_1x": 35.28424927584102
+        },
+        {
+          "level": 12,
+          "dan": "Azimuth",
+          "beatmapset": 1220647,
+          "beatmap": 2570281,
+          "title": "LN Dan Phase III",
+          "version": "Azimuth Dan",
+          "md5": "21a9c6b63a722f5903375497306c1c6f",
+          "sha256": "aa0d4309220836df3ec5628eb0987ace446660216d2820783021911d56f26085",
+          "value_1x": 37.82659476873177
+        },
+        {
+          "level": 13,
+          "dan": "Zenith",
+          "beatmapset": 1220647,
+          "beatmap": 2764028,
+          "title": "LN Dan Phase III",
+          "version": "Zenith Dan",
+          "md5": "4ad36f558655a1f17781038517455215",
+          "sha256": "36cf8d4a5160258f00363b19debac9b1ce57052bcbc35d0e8f96aa50e51f4ad4",
+          "value_1x": 41.471471309146565
+        },
+        {
+          "level": 14,
+          "dan": "Stellium",
+          "beatmapset": 1061136,
+          "beatmap": 3170990,
+          "title": "Dan Phase IV",
+          "version": "Stellium Dan (LN)",
+          "md5": "5c5221176acd6b87980d80444da65dc3",
+          "sha256": "eeae10eb4805574f4779a336dc2f32ac52a5337fa3f3c91eb25fdf237acf0506",
+          "value_1x": 46.40261077800533
+        }
+      ],
+      "held_out": {
+        "method": "leave-one-out: each interior course predicted from the pooled interpolation of all the others",
+        "mae": 0.21,
+        "rmse": 0.28,
+        "max": 0.724,
+        "uncertainty_shown": 0.7
+      },
+      "candidates": {
+        "osu!mania stars": {
+          "decreasing_steps": 0,
+          "held_out_mae": 0.355,
+          "held_out_max": 0.874,
+          "unpredictable": 0
+        },
+        "Quaver": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.376,
+          "held_out_max": 0.959,
+          "unpredictable": 1
+        },
+        "Interlude": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.352,
+          "held_out_max": 0.846,
+          "unpredictable": 1
+        },
+        "MinaCalc MSD": {
+          "decreasing_steps": 3,
+          "held_out_mae": 0.61,
+          "held_out_max": 1.084,
+          "unpredictable": 1
+        },
+        "Prism": {
+          "decreasing_steps": 0,
+          "held_out_mae": 0.21,
+          "held_out_max": 0.724,
+          "unpredictable": 0
+        },
+        "Prism LN": {
+          "decreasing_steps": 1,
+          "held_out_mae": 0.489,
+          "held_out_max": 1.549,
+          "unpredictable": 0
+        }
+      }
+    }
+  }
+}

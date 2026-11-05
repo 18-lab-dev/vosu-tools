@@ -53,6 +53,8 @@ struct AnalysisOptions {
     hop: Option<f32>,
     start: Option<f32>,
     end: Option<f32>,
+    #[serde(default)]
+    mods: String,
 }
 fn default_system() -> String {
     "etterna".into()
@@ -61,9 +63,15 @@ fn one() -> f32 {
     1.0
 }
 impl Options {
-    fn params(self) -> Result<Params> {
+    fn params(&self) -> Result<Params> {
         vosu_map_analysis::analysis::systems(self.systems.as_deref())?;
-        Ok(Params::new(self.rate.unwrap_or(1.0), self.score)?)
+        Ok(Params::new(self.rate.unwrap_or(1.0), self.score)?
+            .with_mods(vosu_map_analysis::official::mods(&self.mods)?))
+    }
+}
+impl AnalysisOptions {
+    fn params(&self) -> Result<Params> {
+        Ok(Params::new(self.rate, None)?.with_mods(vosu_map_analysis::official::mods(&self.mods)?))
     }
 }
 fn db(path: &std::path::Path) -> std::result::Result<rusqlite::Connection, String> {
@@ -78,7 +86,7 @@ fn cached(
     mods: &str,
 ) -> std::result::Result<Value, String> {
     use rusqlite::OptionalExtension;
-    let bits = vosu_map_analysis::official::mods(mods)?;
+    let bits = vosu_map_analysis::official::mods(mods)?.bits;
     let key = format!(
         "map-analysis2:{}:{}:{bits}",
         p.key(md5),
@@ -317,7 +325,7 @@ async fn timeline(
     Path(md5): Path<String>,
     Query(options): Query<AnalysisOptions>,
 ) -> Result<Json<Value>> {
-    let p = Params::new(options.rate, None)?;
+    let p = options.params()?;
     let local = options.system == "etterna";
     let window = options.window.unwrap_or(if local { 12.0 } else { 1.0 });
     let hop = options.hop.unwrap_or(if local { 1.0 } else { 0.25 });
@@ -336,7 +344,7 @@ fn cached_timeline(
 ) -> std::result::Result<Value, String> {
     use rusqlite::OptionalExtension;
     let key = format!(
-        "{}:{system}:{:08x}:{:08x}:centered-rebased-v1",
+        "{}:{system}:{:08x}:{:08x}:centered-rebased-to-last-release-v2",
         p.key(md5),
         window.to_bits(),
         hop.to_bits()
@@ -365,7 +373,7 @@ async fn section(
     Path(md5): Path<String>,
     Query(options): Query<AnalysisOptions>,
 ) -> Result<Json<Value>> {
-    let p = Params::new(options.rate, None)?;
+    let p = options.params()?;
     let start = options
         .start
         .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "missing start (seconds)".into()))?;

@@ -9,6 +9,7 @@
   {"uniqueID": "show_osu", "type": "checkbox", "title": "osu!mania stars", "value": true},
   {"uniqueID": "show_reform", "type": "checkbox", "title": "Reform dan estimate", "description": "Experimental estimate from MinaCalc overall MSD; not a certification.", "value": true},
   {"uniqueID": "show_dan7k", "type": "checkbox", "title": "Show 7K dan estimate", "description": "Ours, from Jinjin's 7K Regular dan courses; 7K only.", "value": true},
+  {"uniqueID": "show_danln", "type": "checkbox", "title": "Show LN dan estimate", "description": "Ours, from the 4K, 6K and 7K LN dan courses; charts with 30% or more holds (any chart under Invert).", "value": true},
   {"uniqueID": "timeline_header", "type": "header", "title": "Timeline", "value": ""},
   {"uniqueID": "timeline_system", "type": "options", "title": "Default timeline system", "options": ["etterna", "etterna-native", "prism", "quaver", "interlude", "osu", "ln", "nps"], "description": "etterna = local MSD from independent centred windows; prism = Prism (mania-tracker) rating per window, 6K–8K; ln = LN releases per second (ours); the others are each model's native strain.", "value": "etterna"},
   {"uniqueID": "local_window", "type": "number", "title": "Local MSD / Prism window / s", "description": "Chart seconds per centred window (0.1–60).", "value": 12},

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Reference for slider and spinner objects in native mania charts: what
-osu! (lazer) 2026.1005.0-lazer plays.
+"""Reference for slider and spinner objects in native mania charts, and for
+the Invert mod (IN): what osu! (lazer) 2026.1005.0-lazer plays.
 
 Runs the lazer oracle of packages/ruleset-convert (test/reference: lazer's own
 LegacyBeatmapDecoder and ManiaBeatmapConverter through GetPlayableBeatmap) on
-each chart and writes the converted notes and holds. Build the oracle once
+each chart, without mods and with ManiaModInvert, and writes the converted
+notes and holds (`objects`, `inverted`). Build the oracle once
 (needs the .NET 10 SDK and a ppy/osu checkout at 2026.1005.0-lazer):
 
     dotnet build -c Release -o /tmp/oracle-bin -p:OsuSource=/path/to/osu \
@@ -41,12 +42,18 @@ with tempfile.TemporaryDirectory() as temp:
     for chart in charts:
         copy = pathlib.Path(temp) / 'chart.osu'
         shutil.copyfile(chart, copy)
-        out = subprocess.run([args.dotnet, args.oracle, 'mania', str(copy), ''], check=True, capture_output=True, text=True).stdout
-        played = json.loads(out)
+
+        def play(mods):
+            out = subprocess.run([args.dotnet, args.oracle, 'mania', str(copy), mods], check=True, capture_output=True, text=True).stdout
+            return json.loads(out)
+
+        played = play('')
+        inverted = play('IN')
         results.append({
             'chart': str(chart) if args.out else str(chart.relative_to(fixtures)),
             'columns': played['columns'],
             'objects': [[o['t'], o['e'], o['c'], o['k']] for o in played['objects']],
+            'inverted': [[o['t'], o['e'], o['c'], o['k']] for o in inverted['objects']],
         })
 target = pathlib.Path(args.out) if args.out else fixtures / 'lazer-reference.json'
 target.write_text(json.dumps(results, separators=(',', ':')) + '\n')

@@ -57,7 +57,7 @@ pub const MAX_KEYS: u32 = 18;
 
 /// Whether `system` rates `keys`-key charts; `Err` carries the calculator's own
 /// limit. Systems: etterna, quaver, interlude, osu, reform, nps, prism,
-/// patterns (Interlude patterns), view7k, dan7k, ln.
+/// patterns (Interlude patterns), view7k, dan7k, danln, ln.
 pub fn support(system: &str, keys: u32) -> Result<(), String> {
     let (ok, reason) = match system {
         "etterna" | "etterna-native" => (
@@ -83,6 +83,10 @@ pub fn support(system: &str, keys: u32) -> Result<(), String> {
         ),
         "view7k" => (keys == 7, "the 7K skill view is for 7K charts"),
         "dan7k" => (keys == 7, "Jinjin's Regular dan courses are 7K only"),
+        "danln" => (
+            ln_ladder(keys).is_some(),
+            "the LN dan courses calibrated here are 4K, 6K and 7K",
+        ),
         "osu" | "nps" | "ln" => (true, ""),
         _ => return Err(format!("unknown system {system}")),
     };
@@ -112,6 +116,7 @@ pub struct Calculator {
     pub prism: String,
     pub patterns: String,
     pub dan7k: String,
+    pub danln: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Difficulty {
@@ -123,6 +128,9 @@ pub struct Difficulty {
     pub rate: f32,
     pub mode: String,
     pub keys: u32,
+    /// The chart is rated with lazer's Invert mod applied.
+    #[serde(default)]
+    pub invert: bool,
     pub notes: usize,
     pub msd: Option<Skills>,
     pub interlude: Option<f32>,
@@ -141,6 +149,9 @@ pub struct Difficulty {
     pub view7k: Option<view7k::View>,
     /// ≈ Jinjin 7K Regular dan (ours), with its held-out uncertainty.
     pub dan7k: Option<Dan>,
+    /// ≈ LN dan (ours) for 4K, 6K and 7K LN charts, with its held-out
+    /// uncertainty.
+    pub danln: Option<Dan>,
     pub calculator: Calculator,
     /// Whole-map refusal (not a native osu!mania map, invalid key count).
     pub unsupported: Option<String>,
@@ -176,6 +187,8 @@ impl Unrated {
 pub struct Params {
     rate: f32,
     pub score: Option<f32>,
+    /// lazer's Invert mod (IN): the chart is rated as inverted.
+    invert: bool,
 }
 impl Params {
     pub fn new(rate: f32, score: Option<f32>) -> Result<Self, String> {
@@ -188,21 +201,44 @@ impl Params {
         Ok(Self {
             rate,
             score: score.map(|s| if s == 0.0 { 0.0 } else { s }),
+            invert: false,
         })
+    }
+    /// The same parameters with the chart's mods: only Invert changes the
+    /// mania chart; the rate already carries the speed mods.
+    pub fn with_mods(self, mods: official::Mods) -> Self {
+        Self {
+            invert: mods.invert,
+            ..self
+        }
     }
     pub fn rate(self) -> f32 {
         self.rate
     }
+    pub fn invert(self) -> bool {
+        self.invert
+    }
     pub fn key(self, checksum: &str) -> String {
         format!(
-            "{checksum}:{}:{:?}:{CALCULATOR}:{DAN_MODEL}:{}:{}:rosu-pp4.0.1:{}:{}:{DAN7K_MODEL}:ratings5",
+            "{checksum}:{}:{:?}:{CALCULATOR}:{DAN_MODEL}:{}:{}:rosu-pp4.0.1:{}:{}:{DAN7K_MODEL}:{DANLN_MODEL}:ratings5{}",
             self.rate.to_bits(),
             self.score.map(f32::to_bits),
             quaver::REVISION,
             interlude::REVISION,
             prism::REVISION,
             patterns::REVISION,
+            if self.invert { ":IN" } else { "" },
         )
+    }
+}
+/// The chart every calculator rates: sliders and spinners converted as the
+/// game plays them ([`playable::playable`]), then inverted under IN.
+pub fn played(bytes: &[u8], p: Params) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+    let converted = playable::playable(bytes)?;
+    if p.invert {
+        Ok(std::borrow::Cow::Owned(playable::invert(&converted)?))
+    } else {
+        Ok(converted)
     }
 }
 pub fn checksum(bytes: &[u8]) -> String {
@@ -269,9 +305,10 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
         return Err("expected an osu beatmap".into());
     }
     // Every calculator rates the chart as played: sliders and spinners
-    // converted as the game converts them. The checksum stays the file's.
+    // converted as the game converts them, inverted under IN. The checksum
+    // stays the file's.
     let original = bytes;
-    let converted = playable::playable(original)?;
+    let converted = played(original, params)?;
     let bytes: &[u8] = &converted;
     let mut map = Beatmap::from_bytes(bytes).map_err(|e| e.to_string())?;
     let mode = match map.mode {
@@ -295,6 +332,7 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
         rate: params.rate(),
         mode: mode.into(),
         keys,
+        invert: params.invert() && map.mode == GameMode::Mania,
         notes: map.hit_objects.len(),
         msd: None,
         interlude: None,
@@ -308,6 +346,7 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
         ln: None,
         view7k: None,
         dan7k: None,
+        danln: None,
         calculator: Calculator {
             msd: CALCULATOR.into(),
             dan: DAN_MODEL.into(),
@@ -317,6 +356,7 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
             prism: prism::REVISION.into(),
             patterns: patterns::REVISION.into(),
             dan7k: DAN7K_MODEL.into(),
+            danln: DANLN_MODEL.into(),
         },
         unsupported: None,
         unrated: Default::default(),
@@ -446,7 +486,7 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
         }
         let dan = match &result.msd {
             None => Err("The 7K dan estimate needs a MinaCalc 7K rating.".to_owned()),
-            Some(_) if ln.ln_share >= DAN7K_MAX_LN_SHARE => Err(format!(
+            Some(_) if ln.ln_share >= LN_HEAVY_SHARE => Err(format!(
                 "{:.0}% of the notes are holds; Jinjin's Regular courses are rice, so LN-heavy charts are not estimated.",
                 ln.ln_share * 100.0
             )),
@@ -474,14 +514,51 @@ pub fn calculate(bytes: &[u8], params: Params) -> Result<Difficulty, String> {
             );
         }
     }
+    match ln_ladder(keys) {
+        Some(ladder) => {
+            let dan = if ln.ln_share < LN_HEAVY_SHARE {
+                Err(format!(
+                    "{:.0}% of the notes are holds; the LN dan courses are LN charts, so charts under {:.0}% holds are not estimated.",
+                    ln.ln_share * 100.0,
+                    LN_HEAVY_SHARE * 100.0
+                ))
+            } else {
+                let input = ladder.input;
+                match input.value(&result) {
+                    None => Err(format!(
+                        "The {keys}K LN dan estimate needs a {} rating.",
+                        input.label()
+                    )),
+                    Some(value) => ladder.estimate(value).ok_or_else(|| {
+                        format!(
+                            "{} {value:.2} is outside the {keys}K LN dan calibration range.",
+                            input.label()
+                        )
+                    }),
+                }
+            };
+            match dan {
+                Ok(dan) => result.danln = Some(dan),
+                Err(reason) => {
+                    unrated.insert("danln".into(), Unrated::new(Scope::Estimate, reason));
+                }
+            }
+        }
+        None => {
+            if let Err(reason) = support("danln", keys) {
+                unrated.insert("danln".into(), Unrated::new(Scope::Keys, reason));
+            }
+        }
+    }
     result.ln = Some(ln);
     result.unrated = unrated;
     Ok(result)
 }
 
 pub const DAN7K_MODEL: &str = "jinjin-7k-regular-msd527@1";
-/// Charts with at least this hold share get no 7K Regular dan estimate.
-pub const DAN7K_MAX_LN_SHARE: f32 = 0.3;
+/// Hold share from which a chart counts as LN-heavy: it gets no 7K Regular dan
+/// estimate (those courses are rice) and may get an LN dan estimate.
+pub const LN_HEAVY_SHARE: f32 = 0.3;
 /// Held-out (leave-one-out) maximum error of the 7K course interpolation, in
 /// dan steps; `calibration-7k-sources.json` records the measurement.
 pub const DAN7K_UNCERTAINTY: f32 = 0.2;
@@ -514,6 +591,90 @@ pub fn estimate_dan_7k(overall: f32) -> Option<Dan> {
         experimental: true,
         uncertainty: Some(DAN7K_UNCERTAINTY),
     })
+}
+
+pub const DANLN_MODEL: &str = "ln-dan-courses-quaver4k-prismln6k-prism7k@1";
+
+/// The calculator an LN dan ladder interpolates, at the playback rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LnDanInput {
+    Quaver,
+    /// Prism's LN model (`analyze_prism_ln`).
+    PrismLn,
+    /// Prism's overall rating.
+    Prism,
+}
+impl LnDanInput {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Quaver => "Quaver",
+            Self::PrismLn => "Prism LN",
+            Self::Prism => "Prism",
+        }
+    }
+    pub fn value(self, d: &Difficulty) -> Option<f64> {
+        match self {
+            Self::Quaver => d.quaver.map(f64::from),
+            Self::PrismLn => d.prism.as_ref().and_then(|p| p.ln),
+            Self::Prism => d.prism.as_ref().map(|p| p.overall),
+        }
+    }
+}
+
+/// One LN dan ladder (ours, `calibration-ln.json`): one calculator's 1.00×
+/// values on the course charts, adjacent courses pooled where the value
+/// decreases, so both columns of `anchors` increase.
+#[derive(Debug, Deserialize)]
+pub struct LnLadder {
+    #[serde(rename = "calculator")]
+    pub input: LnDanInput,
+    /// Level of the first course (4K LN dans start at 1st, 6K and 7K at 0).
+    pub first: f64,
+    /// Course names from `first` upward.
+    pub names: Vec<String>,
+    /// `(level, value)`; a pooled anchor sits at its courses' mean level and
+    /// value.
+    pub anchors: Vec<(f64, f64)>,
+    /// Held-out (leave-one-out) maximum error in dan steps, rounded;
+    /// `calibration-ln-sources.json` records the measurement.
+    pub uncertainty: f32,
+}
+impl LnLadder {
+    /// Piecewise-linear interpolation between the anchors; `None` outside them.
+    pub fn estimate(&self, value: f64) -> Option<Dan> {
+        let (low, high) = (self.anchors.first()?, self.anchors.last()?);
+        if !value.is_finite() || value < low.1 || value > high.1 {
+            return None;
+        }
+        let index = self
+            .anchors
+            .windows(2)
+            .position(|w| value <= w[1].1)
+            .unwrap_or(self.anchors.len() - 2);
+        let (a, b) = (self.anchors[index], self.anchors[index + 1]);
+        let level = a.0 + (value - a.1) / (b.1 - a.1) * (b.0 - a.0);
+        let nearest =
+            &self.names[((level.round() - self.first) as usize).min(self.names.len() - 1)];
+        Some(Dan {
+            system: "danln".into(),
+            label: format!("≈ {nearest} LN Dan"),
+            value: level as f32,
+            experimental: true,
+            uncertainty: Some(self.uncertainty),
+        })
+    }
+}
+
+/// The LN dan ladder for `keys`: 4K (4K LN Dan Courses, Quaver), 6K (6K LN Dan
+/// Course, Prism LN), 7K (Jinjin's 7K LN dans, Prism).
+pub fn ln_ladder(keys: u32) -> Option<&'static LnLadder> {
+    static LADDERS: std::sync::LazyLock<std::collections::BTreeMap<u32, LnLadder>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../calibration-ln.json"))
+                .expect("embedded calibration")
+        });
+    LADDERS.get(&keys)
 }
 
 pub fn estimate_dan(overall: f32) -> Option<Dan> {

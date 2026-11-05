@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Map analysis
+
+- **lazer's Invert mod (IN) is applied.** Following the game with Invert on no longer fails with "unsupported mod IN": every mania calculator, the stars and pp, LN statistics, timelines and sections rate the inverted chart as osu!lazer 2026.1005 builds it, also on standard maps played as mania. The bar shows "Invert"; the CLI takes `--mods IN`.
+- **≈ LN dan (ours)**, experimental, for 4K, 6K and 7K charts with 30% or more holds: Quaver against the 4K LN Dan Courses (1st–17th, ± 1.2), Prism's LN rating against the 6K LN Dan Course (Start–Finish, ± 0.6) and Prism against Jinjin's 7K LN dans (0th–Stellium, ± 0.7). ± is each ladder's held-out error on its own courses. Shown as a readout (setting **Show LN dan estimate**), in the CLI and as `danln` in the API.
+- Pre-v5 mania charts with sliders or spinners are rated instead of failing with "cannot match the chart's slider and spinner lines to its objects".
+- Timelines run to the chart's last release instead of its last head, so a chart ending in long holds (every chart under Invert) shows and lets you select its end.
+
+### Replay renderer
+
+- Overlays reading Map analysis ratings during a mania replay with Invert get the inverted chart's ratings, as the live service gives them.
+
 ## 0.4.4 - 2026-10-29
 
 Replay renderer updates to **0.3.2** and Practice to **0.1.5**. **Replay renderer's HUD position settings are renamed (`hud.<layer>.margin_x`/`.margin_y`) and `note_speed` is removed: presets holding the old values drop them and use the defaults.**
