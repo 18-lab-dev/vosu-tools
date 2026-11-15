@@ -33,6 +33,12 @@ unsafe extern "C" {
 #[derive(Default, Debug)]
 pub struct Tables {
     pub rows: HashMap<String, Vec<Value>>,
+}
+/// Selects the top-level properties kept from each data row: `keep(table, property)`.
+pub type Keep<'a> = &'a dyn Fn(&str, &str) -> bool;
+struct Scan<'a> {
+    tables: Tables,
+    keep: Keep<'a>,
     bytes: usize,
     heap_estimate: usize,
     error: Option<String>,
@@ -62,21 +68,28 @@ extern "C" fn receive(
 ) -> i32 {
     // Pointers are valid only for this synchronous callback. Never unwind into C++.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let tables = unsafe { &mut *ctx.cast::<Tables>() };
-        tables.bytes = tables.bytes.saturating_add(len);
-        if tables.bytes > MAX_JSON {
+        let scan = unsafe { &mut *ctx.cast::<Scan<'_>>() };
+        scan.bytes = scan.bytes.saturating_add(len);
+        if scan.bytes > MAX_JSON {
             return Err("Realm index exceeds 256 MiB serialized data".to_owned());
         }
         let name = unsafe { CStr::from_ptr(name) }
             .to_string_lossy()
             .into_owned();
         let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) };
-        let value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-        tables.heap_estimate = tables.heap_estimate.saturating_add(heap_estimate(&value));
-        if tables.heap_estimate > MAX_JSON {
+        let mut value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        // Unused columns (difficulty, statistics, dates, …) are most of a row's
+        // decoded heap; keeping them made ordinary libraries hit the heap bound.
+        if name != "__schema"
+            && let Value::Object(properties) = &mut value
+        {
+            properties.retain(|property, _| (scan.keep)(&name, property));
+        }
+        scan.heap_estimate = scan.heap_estimate.saturating_add(heap_estimate(&value));
+        if scan.heap_estimate > MAX_JSON {
             return Err("Realm index exceeds 256 MiB estimated JSON heap".to_owned());
         }
-        tables.rows.entry(name).or_default().push(value);
+        scan.tables.rows.entry(name).or_default().push(value);
         Ok(())
     }));
     match result {
@@ -86,7 +99,7 @@ extern "C" fn receive(
                 Ok(Err(e)) => e,
                 _ => "Realm row callback panicked".into(),
             };
-            unsafe { &mut *ctx.cast::<Tables>() }.error = Some(message);
+            unsafe { &mut *ctx.cast::<Scan<'_>>() }.error = Some(message);
             -1
         }
     }
@@ -225,32 +238,39 @@ pub fn snapshot(source: &Path) -> Result<tempfile::NamedTempFile> {
     Err(Error::Invalid(last))
 }
 
-pub fn read(source: &Path) -> Result<Tables> {
+/// `__schema` rows are always complete; data rows keep only properties `keep` selects.
+pub fn read(source: &Path, keep: Keep<'_>) -> Result<Tables> {
     let copy = snapshot(source)?;
     let path = CString::new(copy.path().to_string_lossy().as_bytes())
         .map_err(|e| Error::Invalid(e.to_string()))?;
-    let mut tables = Tables::default();
+    let mut scan = Scan {
+        tables: Tables::default(),
+        keep,
+        bytes: 0,
+        heap_estimate: 0,
+        error: None,
+    };
     let mut error = [0i8; 2048];
     let code = unsafe {
         vosu_realm_scan(
             path.as_ptr(),
             receive,
-            (&mut tables as *mut Tables).cast(),
+            (&mut scan as *mut Scan<'_>).cast(),
             error.as_mut_ptr(),
             error.len(),
         )
     };
     if code != 0 {
-        return Err(Error::Invalid(tables.error.unwrap_or_else(|| {
+        return Err(Error::Invalid(scan.error.unwrap_or_else(|| {
             unsafe { CStr::from_ptr(error.as_ptr()) }
                 .to_string_lossy()
                 .into_owned()
         })));
     }
-    if !tables.rows.contains_key("metadata") {
+    if !scan.tables.rows.contains_key("metadata") {
         return Err(Error::Invalid("Missing Realm .NET metadata table".into()));
     }
-    Ok(tables)
+    Ok(scan.tables)
 }
 
 /// Synthetic fixture generator for integration/concurrency tests; never accepts an existing path.
@@ -299,10 +319,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.realm");
         fixture(&p, false).unwrap();
-        let t = read(&p).unwrap();
+        let t = read(&p, &|_, _| true).unwrap();
         assert_eq!(t.rows["class_Beatmap"].len(), 1);
         assert_eq!(t.rows["metadata"][0]["version"], 52);
         assert_eq!(t.rows["class_Skin"][0]["Name"], "Fixture\u{1}skin");
+        let projected = read(&p, &|table, property| {
+            table != "class_Skin" || property == "ID"
+        })
+        .unwrap();
+        assert_eq!(
+            projected.rows["class_Skin"][0].as_object().unwrap().len(),
+            1
+        );
+        assert_eq!(
+            projected.rows["class_Beatmap"][0],
+            t.rows["class_Beatmap"][0]
+        );
+        assert_eq!(projected.rows["__schema"], t.rows["__schema"]);
     }
     #[test]
     fn storage_redirect() {
@@ -313,7 +346,7 @@ mod tests {
     #[test]
     fn rejects_invalid() {
         let file = tempfile::NamedTempFile::new().unwrap();
-        assert!(read(file.path()).is_err());
+        assert!(read(file.path(), &|_, _| true).is_err());
     }
     #[test]
     fn concurrent_replacement() {
@@ -336,7 +369,7 @@ mod tests {
                 }
             });
             for _ in 0..30 {
-                if let Ok(t) = read(active) {
+                if let Ok(t) = read(active, &|_, _| true) {
                     let d = t.rows["class_Beatmap"][0]["DifficultyName"]
                         .as_str()
                         .unwrap();
@@ -367,7 +400,7 @@ mod tests {
             .unwrap();
         let mut successful = 0;
         while child.try_wait().unwrap().is_none() {
-            if let Ok(tables) = read(&path) {
+            if let Ok(tables) = read(&path, &|_, _| true) {
                 let generation = tables.rows["class_Beatmap"][0]["DifficultyName"]
                     .as_str()
                     .unwrap();

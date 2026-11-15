@@ -62,9 +62,11 @@ mod linux {
         );
         stage("startup");
         let source = base.join("client.realm");
-        let tables = std::thread::spawn(move || realm_reader::read(&source).unwrap())
-            .join()
-            .unwrap();
+        let tables = std::thread::spawn(move || {
+            realm_reader::read(&source, &vosu_lazer_library::retained).unwrap()
+        })
+        .join()
+        .unwrap();
         stage("decoded_realm_rows_snapshot_already_closed");
         drop(tables);
         stage("decoded_rows_dropped");

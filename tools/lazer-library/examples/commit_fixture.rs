@@ -17,7 +17,7 @@ fn main() {
         return;
     }
     assert_eq!(action, "commit");
-    let tables = realm_reader::read(&path).unwrap();
+    let tables = realm_reader::read(&path, &|_, _| true).unwrap();
     assert_eq!(tables.rows["class_Beatmap"].len(), 1);
     assert_eq!(
         tables.rows["class_Beatmap"][0]["ID"],

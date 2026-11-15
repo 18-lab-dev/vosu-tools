@@ -128,6 +128,10 @@ network filesystems. Those are rejected or unsupported, not silently repaired.
 The source file is limited to 4 GiB; an individual serialized row to 4 MiB
 (enforced while streaming, before allocation grows beyond that); serialized
 selected-table content and conservatively estimated JSON heap to 256 MiB each.
+The heap bound counts retained rows only: each data row is reduced to the
+top-level properties the caller consumes (`read`'s `keep`) as it is decoded,
+so unused columns never accumulate. A 21k-difficulty library estimates about
+257 MiB with every column and well under the bound projected.
 These are acceptance bounds, not proportional unbounded caches. At most one
 refresh runs at a time and one previous immutable index may still be retained
 by active HTTP requests. Whole-process memory includes native mappings,

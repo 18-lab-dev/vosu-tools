@@ -227,7 +227,7 @@ impl std::fmt::Display for LoadError {
 impl std::error::Error for LoadError {}
 impl Index {
     pub fn load(base: &Path) -> Result<Self, LoadError> {
-        let mut tables = realm_reader::read(&base.join("client.realm"))
+        let mut tables = realm_reader::read(&base.join("client.realm"), &schema::retained)
             .map_err(|e| LoadError {
                 schema: None,
                 missing_properties: vec![],

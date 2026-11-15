@@ -79,6 +79,7 @@ const MODELS: &[(&str, &[Property])] = &[
             link("Files", "class_RealmNamedFileUsage", true, true),
             scalar("Name", "string", false, true),
             scalar("Creator", "string", false, true),
+            scalar("Hash", "string", false, true),
             scalar("DeletePending", "bool", false, true),
         ],
     ),
@@ -111,6 +112,15 @@ const MODELS: &[(&str, &[Property])] = &[
         &[scalar("Username", "string", false, true)],
     ),
 ];
+
+/// Top-level properties `Index::load` reads; realm-reader drops the rest while decoding.
+pub fn retained(class: &str, property: &str) -> bool {
+    // Realm names objects without a primary key by `_key`; links to them use it.
+    property == "_key"
+        || MODELS.iter().any(|(name, properties)| {
+            *name == class && properties.iter().any(|p| p.name == property)
+        })
+}
 
 #[derive(Debug)]
 pub struct Compatibility {
