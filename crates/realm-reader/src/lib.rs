@@ -1,7 +1,6 @@
 //! Read-only Realm snapshots. The native engine only sees private, stable copies.
 use serde_json::Value;
 use std::{
-    collections::HashMap,
     ffi::{CStr, CString, c_char, c_void},
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
@@ -17,10 +16,11 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
-const MAX_JSON: usize = 256 * 1024 * 1024;
 unsafe extern "C" {
     fn vosu_realm_scan(
         path: *const c_char,
+        tables: *const *const c_char,
+        count: usize,
         callback: extern "C" fn(*mut c_void, *const c_char, *const c_char, usize) -> i32,
         ctx: *mut c_void,
         error: *mut c_char,
@@ -30,35 +30,11 @@ unsafe extern "C" {
     #[cfg(test)]
     fn vosu_realm_test_commits(path: *const c_char, count: i32) -> i32;
 }
-#[derive(Default, Debug)]
-pub struct Tables {
-    pub rows: HashMap<String, Vec<Value>>,
-}
-/// Selects the top-level properties kept from each data row: `keep(table, property)`.
-pub type Keep<'a> = &'a dyn Fn(&str, &str) -> bool;
+/// Receives `(table, row)`; an `Err` stops the scan and becomes its error.
+pub type Visit<'a> = &'a mut dyn FnMut(&str, Value) -> std::result::Result<(), String>;
 struct Scan<'a> {
-    tables: Tables,
-    keep: Keep<'a>,
-    bytes: usize,
-    heap_estimate: usize,
+    visit: Visit<'a>,
     error: Option<String>,
-}
-
-fn heap_estimate(value: &Value) -> usize {
-    let nested = match value {
-        Value::String(s) => s.capacity(),
-        Value::Array(a) => {
-            a.capacity() * std::mem::size_of::<Value>() + a.iter().map(heap_estimate).sum::<usize>()
-        }
-        // BTreeMap node overhead is conservatively charged per entry, including
-        // keys, pointers and allocator overhead, instead of assuming JSON size.
-        Value::Object(o) => o
-            .iter()
-            .map(|(k, v)| 128 + k.capacity() + heap_estimate(v))
-            .sum(),
-        _ => 0,
-    };
-    std::mem::size_of::<Value>() + nested
 }
 extern "C" fn receive(
     ctx: *mut c_void,
@@ -69,28 +45,10 @@ extern "C" fn receive(
     // Pointers are valid only for this synchronous callback. Never unwind into C++.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let scan = unsafe { &mut *ctx.cast::<Scan<'_>>() };
-        scan.bytes = scan.bytes.saturating_add(len);
-        if scan.bytes > MAX_JSON {
-            return Err("Realm index exceeds 256 MiB serialized data".to_owned());
-        }
-        let name = unsafe { CStr::from_ptr(name) }
-            .to_string_lossy()
-            .into_owned();
+        let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
         let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) };
-        let mut value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-        // Unused columns (difficulty, statistics, dates, …) are most of a row's
-        // decoded heap; keeping them made ordinary libraries hit the heap bound.
-        if name != "__schema"
-            && let Value::Object(properties) = &mut value
-        {
-            properties.retain(|property, _| (scan.keep)(&name, property));
-        }
-        scan.heap_estimate = scan.heap_estimate.saturating_add(heap_estimate(&value));
-        if scan.heap_estimate > MAX_JSON {
-            return Err("Realm index exceeds 256 MiB estimated JSON heap".to_owned());
-        }
-        scan.tables.rows.entry(name).or_default().push(value);
-        Ok(())
+        let value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        (scan.visit)(&name, value)
     }));
     match result {
         Ok(Ok(())) => 0,
@@ -238,22 +196,26 @@ pub fn snapshot(source: &Path) -> Result<tempfile::NamedTempFile> {
     Err(Error::Invalid(last))
 }
 
-/// `__schema` rows are always complete; data rows keep only properties `keep` selects.
-pub fn read(source: &Path, keep: Keep<'_>) -> Result<Tables> {
+/// Streams one `__schema` row per table in the file, then every row of `tables`
+/// in the order given (absent tables are skipped). Rows are handed over one at
+/// a time and never collected here, so memory is whatever `visit` keeps; the
+/// native side bounds a single serialized row to 4 MiB.
+pub fn scan(source: &Path, tables: &[&str], visit: Visit<'_>) -> Result<()> {
     let copy = snapshot(source)?;
     let path = CString::new(copy.path().to_string_lossy().as_bytes())
         .map_err(|e| Error::Invalid(e.to_string()))?;
-    let mut scan = Scan {
-        tables: Tables::default(),
-        keep,
-        bytes: 0,
-        heap_estimate: 0,
-        error: None,
-    };
+    let names = tables
+        .iter()
+        .map(|t| CString::new(*t).map_err(|e| Error::Invalid(e.to_string())))
+        .collect::<Result<Vec<_>>>()?;
+    let pointers: Vec<_> = names.iter().map(|n| n.as_ptr()).collect();
+    let mut scan = Scan { visit, error: None };
     let mut error = [0i8; 2048];
     let code = unsafe {
         vosu_realm_scan(
             path.as_ptr(),
+            pointers.as_ptr(),
+            pointers.len(),
             receive,
             (&mut scan as *mut Scan<'_>).cast(),
             error.as_mut_ptr(),
@@ -267,10 +229,7 @@ pub fn read(source: &Path, keep: Keep<'_>) -> Result<Tables> {
                 .into_owned()
         })));
     }
-    if !scan.tables.rows.contains_key("metadata") {
-        return Err(Error::Invalid("Missing Realm .NET metadata table".into()));
-    }
-    Ok(scan.tables)
+    Ok(())
 }
 
 /// Synthetic fixture generator for integration/concurrency tests; never accepts an existing path.
@@ -314,28 +273,61 @@ pub fn data_dir(context: Option<&Path>, setting: Option<&Path>, default: &Path) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    const TABLES: &[&str] = &[
+        "metadata",
+        "class_BeatmapSet",
+        "class_Beatmap",
+        "class_Skin",
+        "class_Score",
+    ];
+    fn read(path: &Path) -> Result<HashMap<String, Vec<Value>>> {
+        let mut rows = HashMap::<String, Vec<Value>>::new();
+        scan(path, TABLES, &mut |table, row| {
+            rows.entry(table.to_owned()).or_default().push(row);
+            Ok(())
+        })?;
+        Ok(rows)
+    }
     #[test]
     fn synthetic() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.realm");
         fixture(&p, false).unwrap();
-        let t = read(&p, &|_, _| true).unwrap();
-        assert_eq!(t.rows["class_Beatmap"].len(), 1);
-        assert_eq!(t.rows["metadata"][0]["version"], 52);
-        assert_eq!(t.rows["class_Skin"][0]["Name"], "Fixture\u{1}skin");
-        let projected = read(&p, &|table, property| {
-            table != "class_Skin" || property == "ID"
-        })
+        let t = read(&p).unwrap();
+        assert_eq!(t["class_Beatmap"].len(), 1);
+        assert_eq!(t["metadata"][0]["version"], 52);
+        assert_eq!(t["class_Skin"][0]["Name"], "Fixture\u{1}skin");
+    }
+    #[test]
+    fn streams_requested_tables_in_order_and_stops_on_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.realm");
+        fixture(&p, false).unwrap();
+        let mut seen = Vec::new();
+        scan(
+            &p,
+            &["class_Skin", "missing", "metadata"],
+            &mut |table, _| {
+                seen.push(table.to_owned());
+                Ok(())
+            },
+        )
         .unwrap();
-        assert_eq!(
-            projected.rows["class_Skin"][0].as_object().unwrap().len(),
-            1
+        let data: Vec<_> = seen.iter().filter(|t| *t != "__schema").collect();
+        assert_eq!(data, ["class_Skin", "metadata"]);
+        assert!(
+            seen.iter().position(|t| t != "__schema") > seen.iter().rposition(|t| t == "__schema")
         );
-        assert_eq!(
-            projected.rows["class_Beatmap"][0],
-            t.rows["class_Beatmap"][0]
-        );
-        assert_eq!(projected.rows["__schema"], t.rows["__schema"]);
+        let error = scan(&p, &["metadata"], &mut |table, _| {
+            if table == "metadata" {
+                Err("stop here".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "stop here");
     }
     #[test]
     fn storage_redirect() {
@@ -346,7 +338,7 @@ mod tests {
     #[test]
     fn rejects_invalid() {
         let file = tempfile::NamedTempFile::new().unwrap();
-        assert!(read(file.path(), &|_, _| true).is_err());
+        assert!(read(file.path()).is_err());
     }
     #[test]
     fn concurrent_replacement() {
@@ -369,10 +361,8 @@ mod tests {
                 }
             });
             for _ in 0..30 {
-                if let Ok(t) = read(active, &|_, _| true) {
-                    let d = t.rows["class_Beatmap"][0]["DifficultyName"]
-                        .as_str()
-                        .unwrap();
+                if let Ok(t) = read(active) {
+                    let d = t["class_Beatmap"][0]["DifficultyName"].as_str().unwrap();
                     assert!(d == "Generation A" || d == "Generation B");
                 }
             }
@@ -400,13 +390,11 @@ mod tests {
             .unwrap();
         let mut successful = 0;
         while child.try_wait().unwrap().is_none() {
-            if let Ok(tables) = read(&path, &|_, _| true) {
-                let generation = tables.rows["class_Beatmap"][0]["DifficultyName"]
+            if let Ok(tables) = read(&path) {
+                let generation = tables["class_Beatmap"][0]["DifficultyName"]
                     .as_str()
                     .unwrap();
-                let score = tables.rows["class_Score"][0]["TotalScore"]
-                    .as_i64()
-                    .unwrap();
+                let score = tables["class_Score"][0]["TotalScore"].as_i64().unwrap();
                 assert_eq!(
                     score,
                     if generation == "Generation A" {

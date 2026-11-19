@@ -50,7 +50,7 @@ protected:
 }
 // No DB/SharedRealm is constructed: Group opens an immutable private snapshot,
 // never the source and never any .lock or .management sidecars.
-extern "C" int vosu_realm_scan(const char* path, int (*row)(void*, const char*, const char*, size_t), void* ctx, char* error, size_t cap) noexcept {
+extern "C" int vosu_realm_scan(const char* path, const char* const* tables, size_t count, int (*row)(void*, const char*, const char*, size_t), void* ctx, char* error, size_t cap) noexcept {
     try {
         realm::Group group(path);
         for (auto key : group.get_table_keys()) {
@@ -60,8 +60,8 @@ extern "C" int vosu_realm_scan(const char* path, int (*row)(void*, const char*, 
             if (!out || row(ctx, "__schema", buffer.text.data(), buffer.text.size()) != 0)
                 throw std::runtime_error("Realm schema exceeds configured memory limit");
         }
-        const char* names[] = {"metadata", "class_BeatmapSet", "class_Beatmap", "class_Skin", "class_Score", "class_Ruleset", "class_BeatmapMetadata"};
-        for (auto name : names) {
+        for (size_t i = 0; i < count; ++i) {
+            auto name = tables[i];
             auto table = group.get_table(name);
             if (!table) continue;
             for (auto obj : *table) {
@@ -70,7 +70,7 @@ extern "C" int vosu_realm_scan(const char* path, int (*row)(void*, const char*, 
                 obj.to_json(out);
                 const auto& text = buffer.text;
                 if (!out || row(ctx, name, text.data(), text.size()) != 0)
-                    throw std::runtime_error("Realm index exceeds configured memory/row limit");
+                    throw std::runtime_error("Realm row exceeds the 4 MiB limit");
             }
         }
         return 0;

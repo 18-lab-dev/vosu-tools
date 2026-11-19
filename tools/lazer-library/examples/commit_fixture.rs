@@ -17,17 +17,31 @@ fn main() {
         return;
     }
     assert_eq!(action, "commit");
-    let tables = realm_reader::read(&path, &|_, _| true).unwrap();
-    assert_eq!(tables.rows["class_Beatmap"].len(), 1);
+    let mut ids = Vec::new();
+    realm_reader::scan(
+        &path,
+        &["class_Beatmap", "class_Score"],
+        &mut |table, row| {
+            if table != "__schema" {
+                ids.push((table.to_owned(), row["ID"].clone()));
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
     assert_eq!(
-        tables.rows["class_Beatmap"][0]["ID"],
-        "00000000-0000-0000-0000-000000000002"
+        ids,
+        [
+            (
+                "class_Beatmap".to_owned(),
+                serde_json::Value::from("00000000-0000-0000-0000-000000000002")
+            ),
+            (
+                "class_Score".to_owned(),
+                serde_json::Value::from("00000000-0000-0000-0000-000000000004")
+            ),
+        ]
     );
-    assert_eq!(
-        tables.rows["class_Score"][0]["ID"],
-        "00000000-0000-0000-0000-000000000004"
-    );
-    drop(tables);
     let path = CString::new(path.to_str().unwrap()).unwrap();
     assert_eq!(unsafe { vosu_realm_test_commits(path.as_ptr(), 200) }, 0);
 }

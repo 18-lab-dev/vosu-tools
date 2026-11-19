@@ -9,7 +9,6 @@ use axum::{
     routing::get,
 };
 pub use index::{Index, LibraryFile, LoadError, release_allocator_pages};
-pub use schema::retained;
 use serde::Serialize;
 use serde_json::json;
 use std::{

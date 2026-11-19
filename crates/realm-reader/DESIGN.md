@@ -125,15 +125,16 @@ network filesystems. Those are rejected or unsupported, not silently repaired.
 
 ## Resource and refresh policy
 
-The source file is limited to 4 GiB; an individual serialized row to 4 MiB
-(enforced while streaming, before allocation grows beyond that); serialized
-selected-table content and conservatively estimated JSON heap to 256 MiB each.
-The heap bound counts retained rows only: each data row is reduced to the
-top-level properties the caller consumes (`read`'s `keep`) as it is decoded,
-so unused columns never accumulate. A 21k-difficulty library estimates about
-257 MiB with every column and well under the bound projected.
-These are acceptance bounds, not proportional unbounded caches. At most one
-refresh runs at a time and one previous immutable index may still be retained
+The source file is limited to 4 GiB and an individual serialized row to 4 MiB
+(enforced while streaming, before allocation grows beyond that). `scan` hands
+rows to the caller one at a time in the caller's table order and keeps none of
+them, so there is no aggregate decoded-row bound: memory follows what the
+consumer retains. lazer-library indexes each row into compact records and drops
+it before the next is decoded, ordering tables so metadata and sets precede the
+beatmaps that link to them and beatmaps precede scores. Earlier versions kept
+every decoded row until construction finished, behind a 256 MiB estimated-heap
+bound that a 21k-difficulty library exceeded. At most one refresh runs at a
+time and one previous immutable index may still be retained
 by active HTTP requests. Whole-process memory includes native mappings,
 allocator overhead, the immutable index and temporary response serialization.
 The published index contains typed compact records rather than retained serde
@@ -145,18 +146,18 @@ Skins and scores remain eager compact records, so their first lookup does not
 trigger another Realm scan. MD5 lookup is O(1), with response assembly
 proportional to the selected set's files, not the library size.
 
-Decoded Realm rows exist only during refresh. They remain alive together until
-compact construction is complete, avoiding long-lived allocations scattered
-through holes left by individually freed serde rows. After atomic publication
-and dropping the old index, a blocking task calls glibc `malloc_trim(0)` once
-to return free refresh arena pages; it is not a timer, lookup-path operation,
-or a new allocator dependency. Other libc/platform allocators retain their
-normal policy. The private snapshot mapping is already closed before decoded
-rows leave realm-reader, and no Realm mapping is kept idle.
+Decoded Realm rows exist only while they are indexed: refresh peak is the
+compact index, one row and the snapshot mapping (61 MiB peak RSS, 26 MiB after
+publication, for a 34 MiB realm with 21k difficulties). After atomic
+publication and dropping the old index, a blocking task calls glibc
+`malloc_trim(0)` once to return free refresh arena pages; it is not a timer,
+lookup-path operation, or a new allocator dependency. Other libc/platform
+allocators retain their normal policy. The private snapshot is closed when the
+scan returns, and no Realm mapping is kept idle.
 
 `cargo run --release -p vosu-lazer-library --example memory_profile -- COPY_DIR`
-reports glibc live/free heap and Linux smaps RSS/PSS/anonymous/file-backed
-accounting before/after raw row decoding, compact publication and release.
+reports glibc live/free heap, Linux smaps RSS/PSS/anonymous/file-backed
+accounting and peak RSS (VmHWM) after compact publication and release.
 Filesystem notifications are debounced for 350 ms; metadata polling supplements
 missed events and retries missing folders. Host context/settings are refreshed
 every two seconds; failures retry after thirty seconds. Index publication is

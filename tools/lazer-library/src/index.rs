@@ -225,166 +225,214 @@ impl std::fmt::Display for LoadError {
     }
 }
 impl std::error::Error for LoadError {}
-impl Index {
-    pub fn load(base: &Path) -> Result<Self, LoadError> {
-        let mut tables = realm_reader::read(&base.join("client.realm"), &schema::retained)
-            .map_err(|e| LoadError {
-                schema: None,
-                missing_properties: vec![],
-                message: e.to_string(),
-            })?
-            .rows;
-        let version = tables
-            .get("metadata")
-            .and_then(|r| r.first())
-            .and_then(|v| v["version"].as_i64());
-        let compatibility = schema::inspect(
-            tables
-                .get("__schema")
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-        );
-        if !compatibility.errors.is_empty() {
-            return Err(LoadError {
-                schema: version,
-                missing_properties: compatibility.missing,
-                message: format!(
-                    "Incompatible Realm properties: {}",
-                    compatibility.errors.join("; ")
-                ),
-            });
+/// Rows link to metadata and sets by key and scores to beatmaps by hash, so
+/// each table is read before the tables that refer to it.
+const TABLES: &[&str] = &[
+    "metadata",
+    "class_BeatmapMetadata",
+    "class_BeatmapSet",
+    "class_Beatmap",
+    "class_Skin",
+    "class_Score",
+];
+/// Indexes each Realm row as it is decoded and drops it, so a refresh holds
+/// the compact index plus one row instead of every decoded row.
+#[derive(Default)]
+struct Builder {
+    index: Index,
+    schemas: Vec<Value>,
+    compatibility: Option<schema::Compatibility>,
+    version: Option<i64>,
+    strings: Strings,
+    metadata_ids: HashMap<String, usize>,
+    set_ids: HashMap<String, usize>,
+    online_ids: BTreeSet<i64>,
+    hash_to_md5: HashMap<Hash, Md5>,
+    score_count: usize,
+    failure: Option<LoadError>,
+}
+impl Builder {
+    /// Realm sends every table's schema before any data row, so the first data
+    /// row after `metadata` decides compatibility before anything is indexed.
+    fn check(&mut self) -> Result<(), LoadError> {
+        if self.compatibility.is_none() {
+            let compatibility = schema::inspect(&self.schemas);
+            if !compatibility.errors.is_empty() {
+                return Err(LoadError {
+                    schema: self.version,
+                    missing_properties: compatibility.missing,
+                    message: format!(
+                        "Incompatible Realm properties: {}",
+                        compatibility.errors.join("; ")
+                    ),
+                });
+            }
+            self.schemas = Vec::new();
+            self.compatibility = Some(compatibility);
         }
-        let schema = version.ok_or_else(|| LoadError {
+        Ok(())
+    }
+    fn row(&mut self, table: &str, mut row: Value) -> Result<(), String> {
+        match table {
+            "__schema" => {
+                self.schemas.push(row);
+                return Ok(());
+            }
+            "metadata" => {
+                self.version = self.version.or(row["version"].as_i64());
+                return Ok(());
+            }
+            _ => {}
+        }
+        if let Err(failure) = self.check() {
+            let message = failure.message.clone();
+            self.failure = Some(failure);
+            return Err(message);
+        }
+        if let Some(compatibility) = &self.compatibility {
+            compatibility.project_row(table, &mut row);
+        }
+        let index = &mut self.index;
+        let strings = &mut self.strings;
+        match table {
+            "class_BeatmapMetadata" => {
+                self.metadata_ids
+                    .insert(key(&row["_key"]).into_owned(), index.metadata.len());
+                index.metadata.push(Metadata {
+                    artist: strings.field(&row, "Artist"),
+                    title: strings.field(&row, "Title"),
+                    creator: strings.field(&row["Author"], "Username"),
+                    audio: strings.field(&row, "AudioFile"),
+                    background: strings.field(&row, "BackgroundFile"),
+                });
+            }
+            "class_BeatmapSet" if !deleted(&row) => {
+                let online_id = positive(&row["OnlineID"]);
+                if let Some(id) = online_id {
+                    self.online_ids.insert(id);
+                }
+                self.set_ids
+                    .insert(key(&row["ID"]).into_owned(), index.sets.len());
+                index.sets.push(BeatmapSet {
+                    online_id,
+                    files: files(&row, strings),
+                });
+            }
+            "class_Beatmap" => {
+                let Some(&set) = self.set_ids.get(key(&row["BeatmapSet"]).as_ref()) else {
+                    return Ok(());
+                };
+                let Some(md5) = text(&row, "MD5Hash").and_then(hex::<16>) else {
+                    return Ok(());
+                };
+                let Some(hash) = text(&row, "Hash").and_then(hex::<32>) else {
+                    return Ok(());
+                };
+                let Some(ruleset) = text(&row, "Ruleset").and_then(Ruleset::parse) else {
+                    return Ok(());
+                };
+                self.hash_to_md5.insert(hash, md5);
+                index.beatmaps.insert(
+                    md5,
+                    Beatmap {
+                        online_id: positive(&row["OnlineID"]),
+                        set,
+                        metadata: self
+                            .metadata_ids
+                            .get(key(&row["Metadata"]).as_ref())
+                            .copied(),
+                        ruleset,
+                        difficulty: strings.field(&row, "DifficultyName"),
+                        hash,
+                    },
+                );
+            }
+            "class_Skin" if !deleted(&row) => {
+                let files = files(&row, strings);
+                let content_hash = content_hash(&files);
+                index.skins.insert(
+                    strings.intern(key(&row["ID"]).as_ref()),
+                    Skin {
+                        name: strings.field(&row, "Name"),
+                        creator: strings.field(&row, "Creator"),
+                        hash: strings.field(&row, "Hash"),
+                        files,
+                        content_hash,
+                    },
+                );
+            }
+            "class_Score" if !deleted(&row) => {
+                self.score_count += 1;
+                let Some(md5) = text(&row, "BeatmapHash")
+                    .and_then(hex::<32>)
+                    .and_then(|h| self.hash_to_md5.get(&h))
+                else {
+                    return Ok(());
+                };
+                let replay = row["Files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|f| {
+                        text(f, "Filename").is_some_and(|s| {
+                            s.get(s.len().saturating_sub(4)..)
+                                .is_some_and(|end| end.eq_ignore_ascii_case(".osr"))
+                        })
+                    })
+                    .and_then(|f| text(f, "File"))
+                    .and_then(hex::<32>);
+                let date = text(&row, "Date")
+                    .map(|s| strings.intern(&format!("{}Z", s.replacen(' ', "T", 1))));
+                index.scores.entry(*md5).or_default().push(Score {
+                    id: strings.field(&row, "ID"),
+                    username: strings.field(&row["User"], "Username"),
+                    ruleset: strings.field(&row, "Ruleset"),
+                    mods: strings.field(&row, "Mods"),
+                    total_score: row["TotalScore"].as_i64(),
+                    date,
+                    replay,
+                });
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    fn finish(mut self) -> Result<Index, LoadError> {
+        self.check()?;
+        let schema = self.version.ok_or_else(|| LoadError {
             schema: None,
             missing_properties: vec!["metadata.version".into()],
             message: "metadata.version: missing schema version value".into(),
         })?;
-        compatibility.project(&mut tables);
-        let mut index = Self {
-            schema,
-            base: base.to_owned(),
-            missing_properties: compatibility.missing,
-            ..Self::default()
-        };
-        let mut strings = Strings::default();
-        let mut metadata_ids = HashMap::new();
-        // Keep transient rows alive until construction finishes. Dropping each row
-        // early would scatter long-lived compact strings across the large serde
-        // arena's freed holes, preventing the allocator from returning its pages.
-        for row in tables.get("class_BeatmapMetadata").into_iter().flatten() {
-            metadata_ids.insert(key(&row["_key"]).into_owned(), index.metadata.len());
-            index.metadata.push(Metadata {
-                artist: strings.field(row, "Artist"),
-                title: strings.field(row, "Title"),
-                creator: strings.field(&row["Author"], "Username"),
-                audio: strings.field(row, "AudioFile"),
-                background: strings.field(row, "BackgroundFile"),
-            });
-        }
-        let mut set_ids = HashMap::new();
-        let mut online_ids = BTreeSet::new();
-        for row in tables.get("class_BeatmapSet").into_iter().flatten() {
-            if deleted(row) {
-                continue;
-            }
-            let online_id = positive(&row["OnlineID"]);
-            if let Some(id) = online_id {
-                online_ids.insert(id);
-            }
-            set_ids.insert(key(&row["ID"]).into_owned(), index.sets.len());
-            index.sets.push(BeatmapSet {
-                online_id,
-                files: files(row, &mut strings),
-            });
-        }
-        index.online_ids = online_ids.into_iter().collect();
-        let mut hash_to_md5 = HashMap::new();
-        for row in tables.get("class_Beatmap").into_iter().flatten() {
-            let Some(&set) = set_ids.get(key(&row["BeatmapSet"]).as_ref()) else {
-                continue;
-            };
-            let Some(md5) = text(row, "MD5Hash").and_then(hex::<16>) else {
-                continue;
-            };
-            let Some(hash) = text(row, "Hash").and_then(hex::<32>) else {
-                continue;
-            };
-            let Some(ruleset) = text(row, "Ruleset").and_then(Ruleset::parse) else {
-                continue;
-            };
-            hash_to_md5.insert(hash, md5);
-            index.beatmaps.insert(
-                md5,
-                Beatmap {
-                    online_id: positive(&row["OnlineID"]),
-                    set,
-                    metadata: metadata_ids.get(key(&row["Metadata"]).as_ref()).copied(),
-                    ruleset,
-                    difficulty: strings.field(row, "DifficultyName"),
-                    hash,
-                },
-            );
-        }
-        for row in tables.get("class_Skin").into_iter().flatten() {
-            if deleted(row) {
-                continue;
-            }
-            let files = files(row, &mut strings);
-            let content_hash = content_hash(&files);
-            index.skins.insert(
-                strings.intern(key(&row["ID"]).as_ref()),
-                Skin {
-                    name: strings.field(row, "Name"),
-                    creator: strings.field(row, "Creator"),
-                    hash: strings.field(row, "Hash"),
-                    files,
-                    content_hash,
-                },
-            );
-        }
-        let mut score_count = 0;
-        for row in tables.get("class_Score").into_iter().flatten() {
-            if deleted(row) {
-                continue;
-            }
-            score_count += 1;
-            let Some(md5) = text(row, "BeatmapHash")
-                .and_then(hex::<32>)
-                .and_then(|h| hash_to_md5.get(&h))
-            else {
-                continue;
-            };
-            let replay = row["Files"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|f| {
-                    text(f, "Filename").is_some_and(|s| {
-                        s.get(s.len().saturating_sub(4)..)
-                            .is_some_and(|end| end.eq_ignore_ascii_case(".osr"))
-                    })
-                })
-                .and_then(|f| text(f, "File"))
-                .and_then(hex::<32>);
-            let date =
-                text(row, "Date").map(|s| strings.intern(&format!("{}Z", s.replacen(' ', "T", 1))));
-            index.scores.entry(*md5).or_default().push(Score {
-                id: strings.field(row, "ID"),
-                username: strings.field(&row["User"], "Username"),
-                ruleset: strings.field(row, "Ruleset"),
-                mods: strings.field(row, "Mods"),
-                total_score: row["TotalScore"].as_i64(),
-                date,
-                replay,
-            });
-        }
+        let mut index = self.index;
+        index.schema = schema;
+        index.missing_properties = self.compatibility.map(|c| c.missing).unwrap_or_default();
+        index.online_ids = self.online_ids.into_iter().collect();
         index.counts = [
             index.sets.len(),
             index.beatmaps.len(),
             index.skins.len(),
-            score_count,
+            self.score_count,
         ];
         Ok(index)
+    }
+}
+impl Index {
+    pub fn load(base: &Path) -> Result<Self, LoadError> {
+        let mut builder = Builder::default();
+        builder.index.base = base.to_owned();
+        let scanned = realm_reader::scan(&base.join("client.realm"), TABLES, &mut |table, row| {
+            builder.row(table, row)
+        });
+        if let Some(failure) = builder.failure.take() {
+            return Err(failure);
+        }
+        scanned.map_err(|e| LoadError {
+            schema: None,
+            missing_properties: vec![],
+            message: e.to_string(),
+        })?;
+        builder.finish()
     }
     pub fn data_dir(&self) -> &Path {
         &self.base

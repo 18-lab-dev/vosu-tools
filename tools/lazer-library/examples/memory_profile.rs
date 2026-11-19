@@ -24,8 +24,9 @@ mod linux {
     fn stage(name: &str) {
         let heap = unsafe { mallinfo2() };
         let maps = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap();
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
         let mut fields = serde_json::Map::new();
-        for line in maps.lines() {
+        for line in maps.lines().chain(status.lines()) {
             if let Some((key, rest)) = line.split_once(':')
                 && [
                     "Rss",
@@ -34,6 +35,7 @@ mod linux {
                     "Pss_File",
                     "Anonymous",
                     "Private_Dirty",
+                    "VmHWM",
                 ]
                 .contains(&key)
             {
@@ -61,19 +63,8 @@ mod linux {
                 .expect("copied lazer directory required"),
         );
         stage("startup");
-        let source = base.join("client.realm");
-        let tables = std::thread::spawn(move || {
-            realm_reader::read(&source, &vosu_lazer_library::retained).unwrap()
-        })
-        .join()
-        .unwrap();
-        stage("decoded_realm_rows_snapshot_already_closed");
-        drop(tables);
-        stage("decoded_rows_dropped");
-        unsafe {
-            malloc_trim(0);
-        }
-        stage("decoded_rows_trimmed");
+        // Rows are indexed and dropped as Realm decodes them, so there is no
+        // separate decoded-rows phase; VmHWM below is the refresh's peak RSS.
         let index = std::thread::spawn(move || vosu_lazer_library::Index::load(&base).unwrap())
             .join()
             .unwrap();

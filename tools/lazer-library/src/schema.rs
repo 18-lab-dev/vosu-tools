@@ -113,15 +113,6 @@ const MODELS: &[(&str, &[Property])] = &[
     ),
 ];
 
-/// Top-level properties `Index::load` reads; realm-reader drops the rest while decoding.
-pub fn retained(class: &str, property: &str) -> bool {
-    // Realm names objects without a primary key by `_key`; links to them use it.
-    property == "_key"
-        || MODELS.iter().any(|(name, properties)| {
-            *name == class && properties.iter().any(|p| p.name == property)
-        })
-}
-
 #[derive(Debug)]
 pub struct Compatibility {
     pub missing: Vec<String>,
@@ -189,7 +180,7 @@ pub fn inspect(schemas: &[Value]) -> Compatibility {
 impl Compatibility {
     /// Incompatible optional properties are treated exactly like absent ones.
     /// Embedded objects are projected recursively; ordinary links remain keys.
-    fn project_row(&self, class: &str, row: &mut Value) {
+    pub fn project_row(&self, class: &str, row: &mut Value) {
         if let Some(object) = row.as_object_mut() {
             if let Some(invalid) = self.invalid_optional.get(class) {
                 for property in invalid {
@@ -210,13 +201,6 @@ impl Compatibility {
                         }
                     }
                 }
-            }
-        }
-    }
-    pub fn project(&self, tables: &mut HashMap<String, Vec<Value>>) {
-        for (class, rows) in tables {
-            for row in rows {
-                self.project_row(class, row);
             }
         }
     }

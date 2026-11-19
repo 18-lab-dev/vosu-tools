@@ -6,6 +6,10 @@
 
 - Larger lazer libraries load instead of failing with "Realm index exceeds 256 MiB estimated JSON heap" (Skin studio's lazer list, maps and replays for the other tools). Only the Realm properties the library uses are kept while reading: a 21,000-difficulty library that estimated 257 MiB now estimates 140 MiB and loads.
 
+### Lazer library
+
+- Libraries of any size load instead of failing with "Realm index exceeds 256 MiB estimated JSON heap", which also emptied Skin studio's lazer skin list. The index is now built row by row as lazer's Realm file is read, with no cap on library size: refreshing a 21,000-difficulty library peaks at 61 MiB instead of over 200 MiB.
+
 ### Map analysis
 
 - **lazer's Invert mod (IN) is applied.** Following the game with Invert on no longer fails with "unsupported mod IN": every mania calculator, the stars and pp, LN statistics, timelines and sections rate the inverted chart as osu!lazer 2026.1005 builds it, also on standard maps played as mania. The bar shows "Invert"; the CLI takes `--mods IN`.
