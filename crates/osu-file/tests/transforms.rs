@@ -31,7 +31,7 @@ fn compatible_combination_and_incompatibilities() {
         rate: 0.9,
         ..options(&["IN", "MR"])
     };
-    let output = map::transform(MANIA, &o, "output.ogg").unwrap().text;
+    let output = map::transform(MANIA, &o, "output.ogg", None).unwrap().text;
     assert!(output.contains("448,192,1111,128,0,2083:"));
     assert!(output.contains("BeatmapID:0"));
     assert!(output.contains("Version:Native 0.9x +IN+MR\n"));
@@ -175,6 +175,7 @@ fn audio_lead_in_and_preview_sentinels() {
             ..Default::default()
         },
         "out.ogg",
+        None,
     )
     .unwrap()
     .text;
@@ -186,7 +187,7 @@ fn audio_lead_in_and_preview_sentinels() {
 fn difficulty_name_is_short_and_tags_hold_the_settings() {
     // 60000 / 353.9091 ms = 169.535… BPM: the tags show 169.5, not 169.535004.
     let source = MANIA.replace("0,500,4,2,1,70,1,0", "0,353.9091,4,2,1,70,1,0");
-    let out = |o: Options| map::transform(&source, &o, "out.ogg").unwrap().text;
+    let out = |o: Options| map::transform(&source, &o, "out.ogg", None).unwrap().text;
     let plain = out(Options::default());
     assert_eq!(
         map::value(&plain, "[Metadata]", "Version").unwrap(),
@@ -227,6 +228,7 @@ fn difficulty_name_is_short_and_tags_hold_the_settings() {
                 ..Default::default()
             },
             "out.ogg",
+            None,
         )
         .unwrap()
         .text;

@@ -75,7 +75,7 @@ fn windows_pad_merge_and_place_sections() {
 #[test]
 fn trimmed_map_golden() {
     let o = trimmed(&[(900.0, 3100.0), (10_000.0, 10_900.0)]);
-    let out = map::transform(SOURCE, &o, "out.ogg").unwrap();
+    let out = map::transform(SOURCE, &o, "out.ogg", None).unwrap();
     assert_eq!(out.text, include_str!("fixtures/trim-expected.osu"));
     assert_eq!(out.windows.len(), 2);
     assert_eq!(
@@ -145,7 +145,7 @@ fn trims_combine_with_rate_and_mods() {
         mods: vec!["MR".into()],
         ..trimmed(&[(10_000.0, 10_900.0)])
     };
-    let out = map::transform(SOURCE, &o, "out.ogg").unwrap();
+    let out = map::transform(SOURCE, &o, "out.ogg", None).unwrap();
     // Mirror then trim (9500 → 0) then rate: 10000 → 500 / 1.25 = 400.
     assert_eq!(
         section(&out.text, "[HitObjects]"),
@@ -158,7 +158,7 @@ fn trims_combine_with_rate_and_mods() {
     assert_eq!(out.windows[0].source_start, 9500.0);
     // A trimmed map whose PreviewTime lies outside every window previews from
     // its first kept object.
-    let early = map::transform(SOURCE, &trimmed(&[(900.0, 2100.0)]), "out.ogg").unwrap();
+    let early = map::transform(SOURCE, &trimmed(&[(900.0, 2100.0)]), "out.ogg", None).unwrap();
     assert_eq!(
         map::value(&early.text, "[General]", "PreviewTime").unwrap(),
         "500"
@@ -168,7 +168,7 @@ fn trims_combine_with_rate_and_mods() {
 #[test]
 fn mania_holds_shift_with_their_section() {
     let o = trimmed(&[(2000.0, 2100.0)]);
-    let out = map::transform(MANIA, &o, "out.ogg").unwrap();
+    let out = map::transform(MANIA, &o, "out.ogg", None).unwrap();
     // Window 1500..2700 (hold tail 2400 + 300); 2000 → 500, tail 2400 → 900.
     assert_eq!(
         section(&out.text, "[HitObjects]"),
@@ -198,13 +198,13 @@ fn invalid_trims_are_rejected() {
         },
     ] {
         assert!(
-            map::transform(SOURCE, &o, "out.ogg").is_err(),
+            map::transform(SOURCE, &o, "out.ogg", None).is_err(),
             "{:?}",
             o.trims
         );
     }
     let too_many = trimmed(&vec![(900.0, 1100.0); trim::MAX_RANGES + 1]);
-    assert!(map::transform(SOURCE, &too_many, "out.ogg").is_err());
+    assert!(map::transform(SOURCE, &too_many, "out.ogg", None).is_err());
 }
 
 const SR: u32 = 44_100;
@@ -302,7 +302,7 @@ fn audio_cut_survives_rate_change_and_vorbis() {
         rate: 1.5,
         ..trimmed(&[(900.0, 3100.0), (10_000.0, 10_900.0)])
     };
-    let out = map::transform(SOURCE, &o, "out.ogg").unwrap();
+    let out = map::transform(SOURCE, &o, "out.ogg", None).unwrap();
     let source = clicks(
         &[1000.0, 1500.0, 2000.0, 3000.0, 10_000.0, 10_400.0, 10_800.0],
         13_000.0,

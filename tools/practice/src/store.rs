@@ -3,7 +3,7 @@ use crate::{
     map::{self, Options},
 };
 use anyhow::{Context, Result};
-use osu_file::trim::Window;
+use osu_file::{onsets::Onsets, trim::Window};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -229,12 +229,14 @@ fn asset_files(folder: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 /// Generates the practice map. Stable: a new difficulty in the beatmap folder.
-/// Lazer: an .osz in `export_dir` (or the tool's `exports` folder).
+/// Lazer: an .osz in `export_dir` (or the tool's `exports` folder). `onsets`
+/// are the song's, for key conversion (the same ones the preview used).
 pub fn generate(
     data: &Path,
     export_dir: Option<&Path>,
     ctx: &HostContext,
     options: &Options,
+    onsets: Option<&Onsets>,
     cancel: &AtomicBool,
     progress: impl Fn(f64, &str),
 ) -> Result<Entry> {
@@ -244,7 +246,7 @@ pub fn generate(
     let source = b.audio.as_ref().context("selected map has no audio")?;
     let original = fs::read(source)?;
     // The audio name depends on the cut, which depends on the transformed map.
-    let windows = map::transform(&text, &o, "")?.windows;
+    let windows = map::transform(&text, &o, "", onsets)?.windows;
     let audio_name = audio_name(&original, &o, &windows);
     let location = serde_json::to_vec(&(&ctx.client, &b.folder, &b.file))?;
     // Lazer exports made before they dropped the original BeatmapSetID would
@@ -340,7 +342,7 @@ pub fn generate(
             );
         }
         anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-        let transformed = map::transform(&text, &o, &audio_name)?;
+        let transformed = map::transform(&text, &o, &audio_name, onsets)?;
         warnings.extend(transformed.warnings);
         let mut output = transformed.text;
         if !windows.is_empty()

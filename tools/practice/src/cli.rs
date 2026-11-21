@@ -63,6 +63,36 @@ struct Args {
     /// Audio fade at section edges, ms; 0 cuts hard (default: tool setting).
     #[arg(long, value_parser = padding)]
     fade: Option<f64>,
+    /// Beta: convert a mania map to this many keys (1–10, 12, 14, 16,
+    /// 18), or `7+1` for 7K+1 (IIDX-like 8K, scratch on the left; add
+    /// `--mods MR` for the right). Rows keep their times (a row with no
+    /// playable column is dropped); lanes are re-chosen to keep its patterns
+    /// where possible. Uses --seed.
+    #[arg(long, value_parser = target_keys)]
+    keys: Option<(u32, bool)>,
+    /// Chord sizes scale by (target/source keys)^density: 0 keeps them, 1
+    /// scales them with the key count. `LOW-HIGH`: the least accented rows
+    /// use LOW, the most accented (downbeats, hitsounds, bigger source
+    /// chords) HIGH; one value uses it everywhere. Dense chordstream too.
+    #[arg(long, default_value = "0-0.5", value_parser = density)]
+    key_density: (f64, f64),
+    /// Preference between dropping chord notes and adding jacks the source
+    /// lacks: 0 weighs new jacks heaviest, 1 keeps chord sizes and accepts the
+    /// jacks they need; below 0 (to -1) the source's own jacks are steered
+    /// away too, turning chordjack into chordstream. Also the jack limit: no
+    /// column is hit again sooner than 300 ms (0 and below) to 60 ms (1)
+    /// unless the source repeats one that fast.
+    #[arg(long, default_value_t = 0.5, allow_negative_numbers = true, value_parser = jacks)]
+    key_jacks: f64,
+    /// Randomness among equally fitting lane choices (0–1).
+    #[arg(long, default_value_t = 0.5, value_parser = unit)]
+    key_variety: f64,
+    /// Largest chord in the converted map.
+    #[arg(long)]
+    key_max_chord: Option<u32>,
+    /// Place chords from the chart alone, without the song's onsets.
+    #[arg(long)]
+    no_key_audio: bool,
     #[arg(long, global = true)]
     json: bool,
 }
@@ -83,6 +113,32 @@ fn bpm(s: &str) -> Result<f64, String> {
 }
 fn padding(s: &str) -> Result<f64, String> {
     range(s, 0., 30_000.)
+}
+/// Key count and whether it is the 7K+1 scratch layout.
+fn target_keys(s: &str) -> Result<(u32, bool), String> {
+    if s.trim() == "7+1" {
+        return Ok((8, true));
+    }
+    let keys: u32 = s.parse().map_err(|_| format!("invalid key count {s:?}"))?;
+    if osu_file::keys::valid_target(keys) {
+        Ok((keys, false))
+    } else {
+        Err("key count must be 1–10, 12, 14, 16, 18 or 7+1".into())
+    }
+}
+fn density(s: &str) -> Result<(f64, f64), String> {
+    let (low, high) = s.split_once('-').unwrap_or((s, s));
+    let (low, high) = (range(low, 0., 1.5)?, range(high, 0., 1.5)?);
+    if low > high {
+        return Err(format!("density range {s} must go from low to high"));
+    }
+    Ok((low, high))
+}
+fn jacks(s: &str) -> Result<f64, String> {
+    range(s, -1., 1.)
+}
+fn unit(s: &str) -> Result<f64, String> {
+    range(s, 0., 1.)
 }
 fn seconds(s: &str) -> Result<f64, String> {
     let value = match s.split_once(':') {
@@ -145,6 +201,14 @@ pub async fn run() -> anyhow::Result<()> {
                 lead_out_ms: args.lead_out.unwrap_or(defaults.lead_out_ms),
                 gap_ms: args.gap.unwrap_or(defaults.gap_ms),
                 fade_ms: args.fade.unwrap_or(defaults.fade_ms),
+                keys: args.keys.map(|k| k.0),
+                key_scratch: args.keys.is_some_and(|k| k.1),
+                key_density_low: args.key_density.0,
+                key_density_high: args.key_density.1,
+                key_jacks: args.key_jacks,
+                key_variety: args.key_variety,
+                key_max_chord: args.key_max_chord,
+                key_audio: !args.no_key_audio,
             };
             let job: Value =
                 send_json(client.own(Method::POST, "v1/generate").json(&options)).await?;

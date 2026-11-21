@@ -10,12 +10,16 @@ fn all_sections_golden() {
         ..Default::default()
     };
     assert_eq!(
-        map::transform(INPUT, &options, "output.ogg").unwrap().text,
+        map::transform(INPUT, &options, "output.ogg", None)
+            .unwrap()
+            .text,
         include_str!("../tests/fixtures/all-2x.osu")
     );
     for mode in 0..4 {
         let s = INPUT.replace("Mode: 3", &format!("Mode: {mode}"));
-        let out = map::transform(&s, &options, "output.ogg").unwrap().text;
+        let out = map::transform(&s, &options, "output.ogg", None)
+            .unwrap()
+            .text;
         assert!(out.contains("448,192,3000,128,0,4000:"));
     }
 }
@@ -49,6 +53,7 @@ fn ar_od_formulas() {
             ..Default::default()
         },
         "out.ogg",
+        None,
     )
     .unwrap()
     .text;
@@ -70,6 +75,7 @@ fn ar_od_formulas() {
             ..Default::default()
         },
         "out.ogg",
+        None,
     )
     .unwrap()
     .text;
@@ -227,8 +233,8 @@ fn generated_idempotence_and_delete_safety() {
         rate: 1.3,
         ..Default::default()
     };
-    let a = store::generate(&data, None, &context, &options, &cancel, |_, _| {}).unwrap();
-    let b = store::generate(&data, None, &context, &options, &cancel, |_, _| {}).unwrap();
+    let a = store::generate(&data, None, &context, &options, None, &cancel, |_, _| {}).unwrap();
+    let b = store::generate(&data, None, &context, &options, None, &cancel, |_, _| {}).unwrap();
     assert_eq!(a.id, b.id);
     assert_eq!(store::load(&data).unwrap().maps.len(), 1);
     assert!(store::delete(&data, "../../original.osu").is_err());
@@ -251,6 +257,7 @@ fn generated_idempotence_and_delete_safety() {
             hp: Some(7.0),
             ..options.clone()
         },
+        None,
         &cancel,
         |_, _| {},
     )
@@ -269,7 +276,7 @@ fn generated_idempotence_and_delete_safety() {
         client: Some("lazer".into()),
         ..context
     };
-    let export = store::generate(&data, None, &lazer, &options, &cancel, |_, _| {}).unwrap();
+    let export = store::generate(&data, None, &lazer, &options, None, &cancel, |_, _| {}).unwrap();
     assert!(export.export);
     assert!(!export.warnings.is_empty());
     let mut archive = zip::ZipArchive::new(fs::File::open(&export.files[0].path).unwrap()).unwrap();
@@ -366,7 +373,7 @@ fn trimmed_generation_cuts_audio_and_honours_export_folder() {
         fade_ms: 20.0,
         ..Default::default()
     };
-    let entry = store::generate(&data, None, &context, &options, &cancel, |_, _| {}).unwrap();
+    let entry = store::generate(&data, None, &context, &options, None, &cancel, |_, _| {}).unwrap();
     let osu = fs::read_to_string(&entry.files[0].path).unwrap();
     assert!(
         osu.contains("64,192,800,5,0,0:0:0:0:"),
@@ -390,8 +397,16 @@ fn trimmed_generation_cuts_audio_and_honours_export_folder() {
         client: Some("lazer".into()),
         ..context
     };
-    let export =
-        store::generate(&data, Some(&exports), &lazer, &options, &cancel, |_, _| {}).unwrap();
+    let export = store::generate(
+        &data,
+        Some(&exports),
+        &lazer,
+        &options,
+        None,
+        &cancel,
+        |_, _| {},
+    )
+    .unwrap();
     assert!(
         export.files[0]
             .path
@@ -415,6 +430,7 @@ fn fractional_rate_integer_timestamps_and_old_maps() {
             ..Default::default()
         },
         "out.ogg",
+        None,
     )
     .unwrap()
     .text;
@@ -427,6 +443,7 @@ fn fractional_rate_integer_timestamps_and_old_maps() {
         &INPUT.replace('\n', "\r\n"),
         &map::Options::default(),
         "out.ogg",
+        None,
     )
     .unwrap()
     .text;

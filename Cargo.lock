@@ -1657,6 +1657,7 @@ dependencies = [
  "rosu-map 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "rubato",
  "serde",
+ "serde_json",
  "signalsmith-stretch",
  "tempfile",
  "vorbis_rs",

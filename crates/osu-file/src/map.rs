@@ -27,6 +27,32 @@ pub struct Options {
     pub gap_ms: f64,
     /// Audio fade at each section edge; 0 cuts hard.
     pub fade_ms: f64,
+    /// Experimental key-mode conversion target for native mania maps; `None`
+    /// keeps the key count.
+    pub keys: Option<u32>,
+    /// With `keys` 8: 7K+1 (IIDX-like, scratch on the left, P1 side; Mirror
+    /// gives P2) instead of 4+4 8K.
+    pub key_scratch: bool,
+    /// Chord sizes scale by `(target keys / source keys)^density`: 0 keeps
+    /// them, 1 scales them with the key count. Each row's density lies
+    /// between `key_density_low` (the least accented rows) and
+    /// `key_density_high` (the most accented: downbeats, hitsounds, the
+    /// source's own bigger chords), dense chordstream pairs included.
+    pub key_density_low: f64,
+    pub key_density_high: f64,
+    /// How strongly to prefer dropping a chord note over adding a jack the
+    /// source lacks: 0 weighs new jacks heaviest, 1 keeps chord sizes and
+    /// accepts the jacks they need. Below 0, down to −1, the source's own
+    /// jacks are steered away too (at −1 they cost like new jacks), turning
+    /// chordjack into chordstream. It also sets the jack limit
+    /// (`keys::jack_limit`).
+    pub key_jacks: f64,
+    /// Randomness among equally fitting lane choices; the seed picks them.
+    pub key_variety: f64,
+    /// Largest chord in the converted map; `None` allows the target key count.
+    pub key_max_chord: Option<u32>,
+    /// Use the song's onsets to decide which rows carry the bigger chords.
+    pub key_audio: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -49,6 +75,14 @@ impl Default for Options {
             lead_out_ms: 1000.0,
             gap_ms: 2000.0,
             fade_ms: 0.0,
+            keys: None,
+            key_density_low: 0.0,
+            key_density_high: 0.5,
+            key_jacks: 0.5,
+            key_variety: 0.5,
+            key_max_chord: None,
+            key_audio: true,
+            key_scratch: false,
         }
     }
 }
@@ -168,15 +202,26 @@ pub struct Output {
     pub windows: Vec<crate::trim::Window>,
     pub warnings: Vec<String>,
 }
-/// Mods first (on the whole map, so a trimmed section matches the same section
-/// of an untrimmed copy), then trims, then the rate change.
-pub fn transform(text: &str, o: &Options, audio: &str) -> Result<Output> {
+/// Key conversion, then mods (on the whole map, so a trimmed section matches
+/// the same section of an untrimmed copy), then trims, then the rate change.
+/// `onsets` are the song's, for key conversion's accents; `None` places
+/// chords from the chart alone.
+pub fn transform(
+    text: &str,
+    o: &Options,
+    audio: &str,
+    onsets: Option<&crate::onsets::Onsets>,
+) -> Result<Output> {
     let mut o = effective(o, text)?;
     // The rate is resolved against the source map's BPM; trimming changes the
     // first red line, so the target must not be re-resolved later.
     o.target_bpm = None;
-    let changed = crate::mods::apply(text, &o)?;
-    let (trimmed, windows, warnings) = crate::trim::apply(&changed, &o)?;
+    let (converted, report) = crate::keys::convert(text, &o, onsets)?;
+    let changed = crate::mods::apply(&converted, &o)?;
+    let (trimmed, windows, mut warnings) = crate::trim::apply(&changed, &o)?;
+    if let Some(report) = &report {
+        warnings.splice(0..0, report.warnings());
+    }
     Ok(Output {
         text: retime(&trimmed, &o, audio)?,
         windows,
@@ -222,10 +267,10 @@ fn retime(text: &str, o: &Options, audio: &str) -> Result<String> {
         })
         .clamp(0.0, 10.0);
     // The name stays short enough for song select: what tells copies of one
-    // difficulty apart (rate, mods, trimmed sections). Every setting, the
-    // seed included, goes into Tags, where osu! search finds them; copies
-    // differing only in seed share a name (their files are named by content
-    // hash, so they never collide).
+    // difficulty apart (key conversion, written by `keys::convert`, rate,
+    // mods, trimmed sections). Every setting, the seed included, goes into
+    // Tags, where osu! search finds them; copies differing only in seed share
+    // a name (their files are named by content hash, so they never collide).
     let short = |v: f64| number((v * 10.0).round() / 10.0);
     let mut name = value(text, "[Metadata]", "Version").unwrap_or_default();
     if o.rate != 1.0 {
@@ -234,7 +279,7 @@ fn retime(text: &str, o: &Options, audio: &str) -> Result<String> {
     if !o.mods.is_empty() {
         name.push_str(&format!(" +{}", o.mods.join("+")));
     }
-    let seeded = o.mods.iter().any(|m| m == "RD");
+    let seeded = o.keys.is_some() || o.mods.iter().any(|m| m == "RD");
     if !o.trims.is_empty() {
         name.push_str(&format!(" trim {}", crate::trim::label(&o)));
     }
@@ -271,6 +316,27 @@ fn retime(text: &str, o: &Options, audio: &str) -> Result<String> {
             "sharpness={}",
             number(f64::from(o.angle_sharpness))
         ));
+    }
+    if let Some(keys) = o.keys {
+        tags.push(format!(
+            "keys={}",
+            if o.key_scratch {
+                "7+1".to_owned()
+            } else {
+                keys.to_string()
+            }
+        ));
+        tags.push(format!(
+            "density={}-{}",
+            number(o.key_density_low),
+            number(o.key_density_high)
+        ));
+        tags.push(format!("jacks={}", number(o.key_jacks)));
+        tags.push(format!("variety={}", number(o.key_variety)));
+        if let Some(m) = o.key_max_chord {
+            tags.push(format!("maxchord={m}"));
+        }
+        tags.push(format!("audio={}", if o.key_audio { "on" } else { "off" }));
     }
     if !o.trims.is_empty() {
         tags.push(format!("trim={}", crate::trim::label(&o)));

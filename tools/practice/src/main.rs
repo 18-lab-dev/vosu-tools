@@ -1,7 +1,7 @@
 mod cli;
 mod profiles;
 mod store;
-use osu_file::{audio, map, mods};
+use osu_file::{audio, map, mods, onsets::Onsets};
 
 use axum::{
     Json, Router,
@@ -28,7 +28,12 @@ struct App {
     jobs: Arc<Mutex<BTreeMap<String, Job>>>,
     serial: Arc<AtomicU64>,
     mutation: Arc<tokio::sync::Mutex<()>>,
+    /// The last song analysed for key conversion: previews re-run on every
+    /// option change and must not decode the song each time.
+    onsets: Arc<tokio::sync::Mutex<Option<SongOnsets>>>,
 }
+/// Audio file, its modification time, and its onsets.
+type SongOnsets = (PathBuf, std::time::SystemTime, Arc<Onsets>);
 struct Job {
     snapshot: Value,
     cancel: Arc<AtomicBool>,
@@ -111,6 +116,7 @@ async fn main() -> anyhow::Result<()> {
         jobs: Arc::default(),
         serial: Arc::default(),
         mutation: Arc::default(),
+        onsets: Arc::default(),
     };
     let router = Router::new()
         .route("/v1/current", get(current))
@@ -131,6 +137,41 @@ async fn main() -> anyhow::Result<()> {
 
 async fn settings(app: &App) -> Settings {
     app.client.settings().await.unwrap_or_default()
+}
+
+/// The selected song's onsets when key conversion uses the audio, analysed
+/// once per audio file. Preview and generation share them, so both build the
+/// same chart.
+async fn song_onsets(
+    app: &App,
+    ctx: &vosu_tool_sdk::Context,
+    options: &map::Options,
+) -> Result<Option<Arc<Onsets>>, ApiError> {
+    let Some(path) = ctx.beatmap.as_ref().and_then(|b| b.audio.clone()) else {
+        return Ok(None);
+    };
+    if options.keys.is_none() || !options.key_audio {
+        return Ok(None);
+    }
+    let modified = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .map_err(error)?;
+    let mut cache = app.onsets.lock().await;
+    if let Some((p, m, o)) = cache.as_ref()
+        && *p == path
+        && *m == modified
+    {
+        return Ok(Some(o.clone()));
+    }
+    let source = path.clone();
+    let onsets = tokio::task::spawn_blocking(move || {
+        audio::decode(&source, &AtomicBool::new(false)).map(|a| Arc::new(Onsets::analyse(&a)))
+    })
+    .await
+    .map_err(error)?
+    .map_err(error)?;
+    *cache = Some((path, modified, onsets.clone()));
+    Ok(Some(onsets))
 }
 
 /// The selected map's text and context, or 404-style errors the UI shows as-is.
@@ -344,9 +385,17 @@ async fn preview(
             .ok_or_else(|| error("missing options"))?,
     )
     .map_err(error)?;
-    let (_, text) = selected(&app).await?;
+    let (ctx, text) = selected(&app).await?;
     let options = map::effective(&options, &text).map_err(error)?;
-    let output = map::transform(&text, &options, "preview.ogg").map_err(error)?;
+    let onsets = song_onsets(&app, &ctx, &options).await?;
+    // Key conversion searches the whole chart; keep it off the async workers.
+    let (output, options) = tokio::task::spawn_blocking(move || {
+        let output = map::transform(&text, &options, "preview.ogg", onsets.as_deref());
+        (output, options)
+    })
+    .await
+    .map_err(error)?;
+    let output = output.map_err(error)?;
     Ok(Json(json!({
         "stats": stats(&output.text).map_err(error)?,
         "version": map::value(&output.text, "[Metadata]", "Version"),
@@ -455,8 +504,15 @@ async fn generate(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let (ctx, text) = selected(&app).await?;
     let options = map::effective(&options, &text).map_err(error)?;
+    let onsets = song_onsets(&app, &ctx, &options).await?;
     // Surface trim and transform errors now rather than in a failed job.
-    map::transform(&text, &options, "check.ogg").map_err(error)?;
+    let (checked, options, onsets) = tokio::task::spawn_blocking(move || {
+        let checked = map::transform(&text, &options, "check.ogg", onsets.as_deref()).map(drop);
+        (checked, options, onsets)
+    })
+    .await
+    .map_err(error)?;
+    checked.map_err(error)?;
     let export_dir = settings(&app).await.export_dir().map_err(error)?;
     let id = app.serial.fetch_add(1, Ordering::Relaxed).to_string();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -492,6 +548,7 @@ async fn generate(
                 export_dir.as_deref(),
                 &ctx,
                 &options,
+                onsets.as_deref(),
                 &token,
                 |p, m| {
                     if let Some(j) = worker.jobs.lock().unwrap().get_mut(&worker_id) {

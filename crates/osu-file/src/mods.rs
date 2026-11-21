@@ -63,12 +63,13 @@ pub fn validate(o: &Options, text: &str) -> Result<()> {
         mode == 0 || o.mirror == "horizontal",
         "vertical mirror is osu! only"
     );
+    crate::keys::validate(o, mode)?;
     if mode == 3 {
         let keys = key_count_of(value(text, "[Difficulty]", "CircleSize").as_deref())
             .map_err(anyhow::Error::msg)?;
         ensure!(
             o.cs.is_none_or(|cs| key_count(cs as f32) == Ok(keys)),
-            "mania key-count conversion is not supported on native maps by lazer"
+            "changing CS does not change a native mania map's keys; use key conversion"
         );
     }
     Ok(())

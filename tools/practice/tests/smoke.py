@@ -119,6 +119,23 @@ with tempfile.TemporaryDirectory(prefix='practice-real-map-smoke-') as directory
                     cli('delete',entry['id'])
                     assert not output_path.exists() and chart.read_bytes()==original
                 if mode==3:
+                    # Experimental key conversion through the CLI and service,
+                    # with the song decoded for accents.
+                    source_keys=round(float(field(text,'CircleSize','5')))
+                    target='4' if source_keys!=4 else '7'
+                    entry=cli('--keys',target,'--seed','2','--mods','MR')
+                    output=next(Path(f['path']) for f in entry['files'] if f['path'].endswith('.osu')).read_text()
+                    assert f'CircleSize:{target}' in output and f'K→{target}K)' in output, field(output,'Version')
+                    section='';columns=set()
+                    for line in output.splitlines():
+                        if line.startswith('['): section=line
+                        elif section=='[HitObjects]' and line.strip():
+                            columns.add(int(line.split(',')[0])*int(target)//512)
+                    assert columns==set(range(int(target))), columns
+                    print(json.dumps({'source':str(source),'keys':target,'version':field(output,'Version'),'warnings':entry['warnings']}),flush=True)
+                    cli('delete',entry['id'])
+                    assert chart.read_bytes()==original
+                if mode==3:
                     context['client']='lazer'
                     export=cli('--mods','HO,MR,CS','--rate','1.1')
                     archive=next(Path(f['path']) for f in export['files'] if f['path'].endswith('.osz'))

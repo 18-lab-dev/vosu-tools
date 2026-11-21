@@ -15,6 +15,7 @@ type Options = {
   hp: number | null; cs: number | null; ar: number | null; od: number | null; lock_ar: boolean; lock_od: boolean;
   mods: string[]; seed: number; mirror: string; angle_sharpness: number;
   trims: Range[]; lead_in_ms: number; lead_out_ms: number; gap_ms: number; fade_ms: number;
+  keys: number | null; key_scratch: boolean; key_density_low: number; key_density_high: number; key_jacks: number; key_variety: number; key_max_chord: number | null; key_audio: boolean;
 };
 type Stats = { ruleset: Ruleset; objects: number; length_ms: number; bpm: number; hp: number; cs: number; ar: number; od: number; keys: number | null };
 type Current = {
@@ -43,6 +44,8 @@ const DIFFICULTY: Record<Ruleset, ('hp' | 'cs' | 'ar' | 'od')[]> = {
 };
 const STAT_LABEL = { hp: 'HP', cs: 'CS', ar: 'AR', od: 'OD' } as const;
 const RULESET_NAME: Record<Ruleset, string> = { osu: 'osu!', taiko: 'osu!taiko', fruits: 'osu!catch', mania: 'osu!mania' };
+// Key counts osu! plays as written (above 10 keys only even counts, as two stages).
+const KEY_TARGETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18];
 
 let current: Current | null = null;
 let ruleset: Ruleset | null = null;
@@ -81,6 +84,7 @@ function outgoing(): Options {
   const r = ruleset ?? 'osu';
   const relevant = DIFFICULTY[r];
   const pick = (k: 'hp' | 'cs' | 'ar' | 'od') => (relevant.includes(k) ? options[k] : null);
+  const keys = r === 'mania' ? options.keys : null;
   return {
     ...options,
     target_bpm: null,
@@ -89,6 +93,9 @@ function outgoing(): Options {
     hp: pick('hp'), cs: pick('cs'), ar: pick('ar'), od: pick('od'),
     lock_ar: relevant.includes('ar') && options.lock_ar,
     lock_od: relevant.includes('od') && options.lock_od,
+    keys,
+    key_scratch: keys === 8 && options.key_scratch === true,
+    key_max_chord: keys === null || options.key_max_chord === null ? null : Math.min(options.key_max_chord, keys),
     trims: trims(),
   };
 }
@@ -115,6 +122,36 @@ function readForm() {
   if (sharpness && sharpness.value !== '') options.angle_sharpness = Number(sharpness.value);
   const mirror = form.elements.namedItem('mirror') as HTMLSelectElement | null;
   if (mirror) options.mirror = mirror.value;
+  const keys = form.elements.namedItem('keys') as HTMLSelectElement | null;
+  if (keys) {
+    // "7+1" is the 8-key scratch layout.
+    options.keys = keys.value === '' ? null : keys.value === '7+1' ? 8 : Number(keys.value);
+    options.key_scratch = keys.value === '7+1';
+  }
+  for (const key of ['key_density_low', 'key_density_high', 'key_jacks', 'key_variety'] as const) {
+    const input = form.elements.namedItem(key) as HTMLInputElement | null;
+    if (input) options[key] = Number(input.value);
+  }
+  // The density range stays ordered: raising the low bound past the high one
+  // carries the high one along, and lowering the high one carries the low.
+  if (options.key_density_low > options.key_density_high) {
+    const low = form.elements.namedItem('key_density_low') as HTMLInputElement | null;
+    const high = form.elements.namedItem('key_density_high') as HTMLInputElement | null;
+    // A non-bubbling input event refreshes the moved slider's readout only.
+    if (document.activeElement === high && low) {
+      options.key_density_low = options.key_density_high;
+      low.value = String(options.key_density_low);
+      low.dispatchEvent(new Event('input'));
+    } else if (high) {
+      options.key_density_high = options.key_density_low;
+      high.value = String(options.key_density_high);
+      high.dispatchEvent(new Event('input'));
+    }
+  }
+  const maxChord = form.elements.namedItem('key_max_chord') as HTMLInputElement | null;
+  if (maxChord) options.key_max_chord = maxChord.value === '' ? null : Math.trunc(Number(maxChord.value));
+  const keyAudio = form.elements.namedItem('key_audio') as HTMLInputElement | null;
+  if (keyAudio) options.key_audio = keyAudio.checked;
 }
 
 function writeForm() {
@@ -150,6 +187,62 @@ function toggle(name: string, label: string, checked: boolean): HTMLLabelElement
   wrap.append(el, ` ${label}`);
   return wrap;
 }
+function slider(name: string, label: string, attrs: Record<string, string>, value: number, tip: string): HTMLLabelElement {
+  const wrap = document.createElement('label');
+  wrap.className = 'v-field';
+  wrap.title = tip;
+  const text = document.createElement('span');
+  const readout = document.createElement('span');
+  readout.className = 'v-mono';
+  readout.textContent = ` ${value.toFixed(2)}`;
+  text.append(label, readout);
+  const el = document.createElement('input');
+  el.className = 'v-range';
+  el.name = name;
+  el.type = 'range';
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.value = String(value);
+  el.addEventListener('input', () => { readout.textContent = ` ${Number(el.value).toFixed(2)}`; });
+  wrap.append(text, el);
+  return wrap;
+}
+
+/** Experimental key-mode conversion: target count and the knobs that skew it. */
+function keyControls(extra: HTMLElement) {
+  const wrap = document.createElement('label');
+  wrap.className = 'v-field';
+  wrap.title = 'Beta: re-chart the map for another key count. Rows keep their times (rows with no playable column are dropped); lanes are re-chosen to keep its patterns where possible. 7K+1 puts an IIDX-style scratch on the left (P1); add Mirror for P2.';
+  const text = document.createElement('span');
+  text.textContent = 'Keys (beta)';
+  const select = document.createElement('select');
+  select.className = 'v-select';
+  select.name = 'keys';
+  const source = current?.beatmap?.stats.keys;
+  select.append(new Option(source ? `Keep ${source}K` : 'Keep', '', false, options.keys === null));
+  for (const k of KEY_TARGETS) {
+    select.append(new Option(`${k}K`, String(k), false, options.keys === k && !(k === 8 && options.key_scratch)));
+    if (k === 8) select.append(new Option('7K+1 (scratch)', '7+1', false, options.keys === 8 && options.key_scratch === true));
+  }
+  // The knobs below only exist while a target is chosen.
+  select.addEventListener('change', () => renderRuleset());
+  wrap.append(text, select);
+  extra.append(wrap);
+  if (options.keys === null) return;
+  extra.append(
+    slider('key_density_low', 'Density, weak rows', { min: '0', max: '1.5', step: '0.05' }, options.key_density_low,
+      'Chord sizes scale by (target ÷ source keys) to a power between these two: 0 keeps them, 1 scales them with the key count (4K → 8K doubles them). The least accented rows use this one; dense chordstream follows it too.'),
+    slider('key_density_high', 'Density, accented rows', { min: '0', max: '1.5', step: '0.05' }, options.key_density_high,
+      'The power for the most accented rows (downbeats, hitsounds, the source\'s bigger chords). Rows in between are scaled in between.'),
+    slider('key_jacks', 'Jacks', { min: '-1', max: '1', step: '0.05' }, options.key_jacks,
+      'Preference when chords no longer fit without repeating a column: 0 weighs new jacks heaviest and drops chord notes instead, 1 keeps the chords and accepts the jacks. Below 0 the map\'s own jacks are steered away too (at -1 they count like new jacks), so chordjack becomes chordstream at the chosen density. Between consecutive rows a jack the source lacks is never allowed faster than 300 ms (Jacks 0) to 60 ms (Jacks 1), 180 ms at 0.5, so fast streams do not turn into vibro.'),
+    slider('key_variety', 'Variety', { min: '0', max: '1', step: '0.05' }, options.key_variety,
+      'How freely the seed picks among equally fitting lanes. 0 always takes the best-scoring pattern.'),
+    input('key_max_chord', 'Largest chord', { min: '1', max: String(options.keys), step: '1' },
+      options.key_max_chord === null ? '' : String(options.key_max_chord), String(options.keys)),
+    toggle('key_audio', 'Use song audio for accents', options.key_audio),
+  );
+}
+
 /** Transforms, their options and the difficulty fields for the map's ruleset. */
 function renderRuleset() {
   const mods = $('transforms');
@@ -194,7 +287,8 @@ function renderRuleset() {
     wrap.append(text, select);
     extra.append(wrap);
   }
-  if (has('RD') && ruleset !== 'fruits') {
+  if (ruleset === 'mania') keyControls(extra);
+  if ((has('RD') && ruleset !== 'fruits') || (ruleset === 'mania' && options.keys !== null)) {
     extra.append(input('seed', 'Seed', { min: '-2147483648', max: '2147483647', step: '1' }, String(options.seed)));
     if (ruleset === 'osu') extra.append(input('angle_sharpness', 'Angle sharpness', { min: '1', max: '10', step: '0.1' }, String(options.angle_sharpness)));
   }
