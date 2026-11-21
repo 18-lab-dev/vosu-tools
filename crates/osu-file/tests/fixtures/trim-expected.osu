@@ -13,9 +13,10 @@ Bookmarks:1500,6800
 Title:Trim fixture
 Artist:vosu-tools
 Creator:practice
-Version:[Normal] 1x (120bpm) AR8 OD7 trim 0:01-0:03+0:10-0:11
+Version:Normal trim 0:01-0:03+0:10-0:11
 BeatmapID:0
 BeatmapSetID:45
+Tags:vosu-practice vosu:rate=1 vosu:bpm=120 vosu:ar=8 vosu:od=7 vosu:trim=0:01-0:03+0:10-0:11
 
 [Difficulty]
 HPDrainRate:5

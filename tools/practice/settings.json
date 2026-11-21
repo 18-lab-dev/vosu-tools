@@ -42,6 +42,13 @@
     "value": ""
   },
   {
+    "uniqueID": "open_exports",
+    "type": "checkbox",
+    "title": "Open lazer exports when generated",
+    "description": "Hand each finished lazer .osz to the system, which imports it into osu!lazer when lazer opens .osz files. Off leaves the file in the export folder.",
+    "value": true
+  },
+  {
     "uniqueID": "map_analysis_timeline",
     "type": "checkbox",
     "title": "Use Map analysis for the trim timeline",

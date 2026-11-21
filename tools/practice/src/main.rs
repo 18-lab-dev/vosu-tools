@@ -122,6 +122,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/generated", get(generated))
         .route("/v1/generate", post(generate))
         .route("/v1/delete/{id}", post(delete))
+        .route("/v1/open/{id}", post(open))
         .route("/v1/jobs/{id}", get(job).delete(cancel))
         .with_state(app);
     vosu_tool_sdk::serve(&env, router).await?;
@@ -421,6 +422,18 @@ async fn delete(State(app): State<App>, Path(id): Path<String>) -> Result<Json<V
     let _guard = app.mutation.lock().await;
     store::delete(&app.env.data_dir, &id).map_err(error)?;
     Ok(Json(json!({"deleted":id})))
+}
+/// Hands a lazer export's `.osz` to the desktop, which imports it into
+/// osu!lazer when lazer is the registered handler.
+async fn open(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let path = {
+        let _guard = app.mutation.lock().await;
+        store::export_archive(&app.env.data_dir, &id).map_err(error)?
+    };
+    vosu_tool_sdk::open_with_system(&path)
+        .await
+        .map_err(|e| error(format!("cannot open {}: {e}", path.display())))?;
+    Ok(Json(json!({"opened":path})))
 }
 async fn job(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
     app.jobs

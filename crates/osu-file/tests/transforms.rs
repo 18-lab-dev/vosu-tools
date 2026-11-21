@@ -34,7 +34,9 @@ fn compatible_combination_and_incompatibilities() {
     let output = map::transform(MANIA, &o, "output.ogg").unwrap().text;
     assert!(output.contains("448,192,1111,128,0,2083:"));
     assert!(output.contains("BeatmapID:0"));
-    assert!(output.contains("+IN+MR seed1"));
+    assert!(output.contains("Version:Native 0.9x +IN+MR\n"));
+    assert!(output.contains("Tags:vosu-practice vosu:rate=0.9 vosu:bpm=108 vosu:od="));
+    assert!(output.contains(" vosu:mods=IN,MR\n"));
     assert!(mods::apply(MANIA, &options(&["IN", "HO"])).is_err());
     assert!(mods::apply(MANIA, &options(&["SW"])).is_err());
     assert!(mods::apply(MANIA, &options(&["DS"])).is_err());
@@ -181,12 +183,45 @@ fn audio_lead_in_and_preview_sentinels() {
 }
 
 #[test]
-fn difficulty_name_rounds_bpm_to_one_decimal() {
-    // 60000 / 353.9091 ms = 169.535… BPM: the name shows 169.5, not 169.535004.
+fn difficulty_name_is_short_and_tags_hold_the_settings() {
+    // 60000 / 353.9091 ms = 169.535… BPM: the tags show 169.5, not 169.535004.
     let source = MANIA.replace("0,500,4,2,1,70,1,0", "0,353.9091,4,2,1,70,1,0");
-    let name = |rate: f64| {
-        let out = map::transform(
-            &source,
+    let out = |o: Options| map::transform(&source, &o, "out.ogg").unwrap().text;
+    let plain = out(Options::default());
+    assert_eq!(
+        map::value(&plain, "[Metadata]", "Version").unwrap(),
+        "Native"
+    );
+    assert_eq!(
+        map::value(&plain, "[Metadata]", "Tags").unwrap(),
+        "vosu-practice vosu:rate=1 vosu:bpm=169.5 vosu:od=5"
+    );
+    // Seeded transforms name their seed; everything else is only in Tags.
+    let random = out(Options {
+        rate: 1.5,
+        mods: vec!["RD".into()],
+        seed: 7,
+        od: Some(8.0),
+        ..Default::default()
+    });
+    assert_eq!(
+        map::value(&random, "[Metadata]", "Version").unwrap(),
+        "Native 1.5x +RD"
+    );
+    assert_eq!(
+        map::value(&random, "[Metadata]", "Tags").unwrap(),
+        "vosu-practice vosu:rate=1.5 vosu:bpm=254.3 vosu:od=8 vosu:mods=RD vosu:seed=7"
+    );
+    // A copy of a copy replaces only its own namespaced settings: the
+    // mapper's tags stay, `key=value` ones included, however often it repeats.
+    // (The 1.5× pass is baked in: the last copy plays at 254.3 BPM, OD 10.)
+    let mut tagged = source.replace(
+        "BeatmapID:123",
+        "BeatmapID:123\nTags:jumpstream od=10 mapper=Test vosu-practice vosu:rate=2 vosu:od=3",
+    );
+    for rate in [1.0, 1.5, 1.0] {
+        tagged = map::transform(
+            &tagged,
             &Options {
                 rate,
                 ..Default::default()
@@ -195,27 +230,9 @@ fn difficulty_name_rounds_bpm_to_one_decimal() {
         )
         .unwrap()
         .text;
-        map::value(&out, "[Metadata]", "Version").unwrap()
-    };
-    assert!(
-        name(1.0).starts_with("[Native] 1x (169.5bpm)"),
-        "{}",
-        name(1.0)
-    );
-    // 120 BPM sources stay integral.
-    let out = map::transform(
-        MANIA,
-        &Options {
-            rate: 1.5,
-            ..Default::default()
-        },
-        "out.ogg",
-    )
-    .unwrap()
-    .text;
-    assert!(
-        map::value(&out, "[Metadata]", "Version")
-            .unwrap()
-            .starts_with("[Native] 1.5x (180bpm)")
+    }
+    assert_eq!(
+        map::value(&tagged, "[Metadata]", "Tags").unwrap(),
+        "jumpstream od=10 mapper=Test vosu-practice vosu:rate=1 vosu:bpm=254.3 vosu:od=10"
     );
 }

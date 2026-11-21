@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Lazer library
+### Beatmap downloader
 
-- Larger lazer libraries load instead of failing with "Realm index exceeds 256 MiB estimated JSON heap" (Skin studio's lazer list, maps and replays for the other tools). Only the Realm properties the library uses are kept while reading: a 21,000-difficulty library that estimated 257 MiB now estimates 140 MiB and loads.
+- **Import to lazer** opens the `.osz` with `gio open` (falling back to `xdg-open`) on Linux. On desktops other than GNOME and KDE, `xdg-open` saw an `.osz` as a plain zip and could open it in an archive manager instead of osu!lazer.
 
 ### Lazer library
 
@@ -16,6 +16,13 @@
 - **≈ LN dan (ours)**, experimental, for 4K, 6K and 7K charts with 30% or more holds: Quaver against the 4K LN Dan Courses (1st–17th, ± 1.2), Prism's LN rating against the 6K LN Dan Course (Start–Finish, ± 0.6) and Prism against Jinjin's 7K LN dans (0th–Stellium, ± 0.7). ± is each ladder's held-out error on its own courses. Shown as a readout (setting **Show LN dan estimate**), in the CLI and as `danln` in the API.
 - Pre-v5 mania charts with sliders or spinners are rated instead of failing with "cannot match the chart's slider and spinner lines to its objects".
 - Timelines run to the chart's last release instead of its last head, so a chart ending in long holds (every chart under Invert) shows and lets you select its end.
+
+### Practice
+
+- **Importing a lazer export no longer deletes the original beatmap set.** Exports kept the original `BeatmapSetID`, and lazer marks any set sharing an imported set's online ID for deletion (purged when lazer next starts). Exports are now their own local set (`BeatmapSetID:-1`), and an export made before this fix is never reused for an identical request. If an import removed a set, restore it in lazer with Settings → Maintenance → **Restore all recently deleted beatmaps** before restarting lazer.
+- Shorter difficulty names: a practice copy is named after its source difficulty plus only what tells copies apart (`Abyss 0.9x +MR trim 1:05-1:40`, each part when it applies). BPM, OD/AR/HP/CS, the seed and mirror axis move to the map's tags (`vosu-practice vosu:rate=0.9 vosu:bpm=136.8 vosu:od=8 …`), where osu! search finds them. The mapper's own tags are kept.
+- The preview plays and pauses with Space; ←/→ jump 5 seconds.
+- A finished lazer export opens straight away: the page hands the `.osz` to the system, so osu!lazer imports it instead of you finding the file. Turn it off with the **Open lazer exports when generated** setting. Stable copies and the CLI are unchanged.
 
 ### Replay renderer
 

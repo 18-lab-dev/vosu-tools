@@ -52,6 +52,8 @@ impl Default for Options {
         }
     }
 }
+/// Prefix of the settings a practice copy writes into `[Metadata] Tags`.
+pub const TAG_NAMESPACE: &str = "vosu:";
 pub fn number(v: f64) -> String {
     let s = format!("{v:.6}");
     s.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -219,49 +221,86 @@ fn retime(text: &str, o: &Options, audio: &str) -> Result<String> {
             }
         })
         .clamp(0.0, 10.0);
-    // The name shows only the stats the ruleset uses (no AR for mania/taiko, no
-    // OD for catch); BPM and stats to one decimal, like the rest of the UI. The
-    // [Difficulty] and timing values stay exact.
+    // The name stays short enough for song select: what tells copies of one
+    // difficulty apart (rate, mods, trimmed sections). Every setting, the
+    // seed included, goes into Tags, where osu! search finds them; copies
+    // differing only in seed share a name (their files are named by content
+    // hash, so they never collide).
     let short = |v: f64| number((v * 10.0).round() / 10.0);
-    let mut name = format!(
-        "[{}] {}x ({}bpm)",
-        value(text, "[Metadata]", "Version").unwrap_or_default(),
-        number(o.rate),
-        short(bpm(text)? * o.rate),
-    );
+    let mut name = value(text, "[Metadata]", "Version").unwrap_or_default();
+    if o.rate != 1.0 {
+        name.push_str(&format!(" {}x", number(o.rate)));
+    }
+    if !o.mods.is_empty() {
+        name.push_str(&format!(" +{}", o.mods.join("+")));
+    }
+    let seeded = o.mods.iter().any(|m| m == "RD");
+    if !o.trims.is_empty() {
+        name.push_str(&format!(" trim {}", crate::trim::label(&o)));
+    }
+    // Stats only where the ruleset uses them (no AR for mania/taiko, no OD
+    // for catch), to one decimal like the rest of the UI; [Difficulty] and
+    // timing values stay exact.
+    let mut tags = vec![
+        format!("rate={}", number(o.rate)),
+        format!("bpm={}", short(bpm(text)? * o.rate)),
+    ];
     if matches!(mode.as_str(), "0" | "2" | "") {
-        name.push_str(&format!(" AR{}", short(ar)));
+        tags.push(format!("ar={}", short(ar)));
     }
     if mode != "2" {
-        name.push_str(&format!(" OD{}", short(od)));
+        tags.push(format!("od={}", short(od)));
     }
-    let mut name = if o.mods.is_empty() {
-        name
-    } else {
-        format!("{name} +{} seed{}", o.mods.join("+"), o.seed)
-    };
     if let Some(hp) = o.hp {
-        name.push_str(&format!(" HP{}", number(hp)));
+        tags.push(format!("hp={}", number(hp)));
     }
     if let Some(cs) = o.cs {
-        name.push_str(&format!(" CS{}", number(cs)));
+        tags.push(format!("cs={}", number(cs)));
     }
-    if o.mods.iter().any(|m| m == "MR") {
-        name.push_str(&format!(" mirror={}", o.mirror));
+    if !o.mods.is_empty() {
+        tags.push(format!("mods={}", o.mods.join(",")));
+    }
+    if seeded {
+        tags.push(format!("seed={}", o.seed));
+    }
+    if mode == "0" && o.mods.iter().any(|m| m == "MR") {
+        tags.push(format!("mirror={}", o.mirror));
     }
     if mode == "0" && o.mods.iter().any(|m| m == "RD") {
-        name.push_str(&format!(
-            " sharpness={}",
+        tags.push(format!(
+            "sharpness={}",
             number(f64::from(o.angle_sharpness))
         ));
     }
     if !o.trims.is_empty() {
-        name.push_str(&format!(" trim {}", crate::trim::label(&o)));
+        tags.push(format!("trim={}", crate::trim::label(&o)));
     }
+    // Generated tags are namespaced (`vosu:key=value`) so a practice copy of a
+    // practice copy replaces exactly the earlier settings and keeps every
+    // other tag, including the mapper's own `key=value` ones.
+    let mut all: Vec<String> = value(text, "[Metadata]", "Tags")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|t| *t != "vosu-practice" && !t.starts_with(TAG_NAMESPACE))
+        .map(str::to_owned)
+        .collect();
+    all.push("vosu-practice".into());
+    all.extend(tags.into_iter().map(|t| format!("{TAG_NAMESPACE}{t}")));
+    let tags = all.join(" ");
+    let mut tagged = false;
     let variables = variables(text);
     for raw in text.lines() {
         let line = raw.trim().trim_start_matches('\u{feff}');
         if line.starts_with('[') {
+            // A map without a Tags line gets one at the end of [Metadata].
+            if section == "[Metadata]" && !tagged {
+                let end = out
+                    .iter()
+                    .rposition(|l: &String| !l.trim().is_empty())
+                    .map_or(0, |p| p + 1);
+                out.insert(end, format!("Tags:{tags}"));
+                tagged = true;
+            }
             section = line.to_owned();
             out.push(raw.to_owned());
             continue;
@@ -293,6 +332,10 @@ fn retime(text: &str, o: &Options, audio: &str) -> Result<String> {
                         .join(","),
                 ),
                 ("[Metadata]", "Version") => Some(name.clone()),
+                ("[Metadata]", "Tags") => {
+                    tagged = true;
+                    Some(tags.clone())
+                }
                 ("[Metadata]", "BeatmapID") => Some("0".into()),
                 ("[Difficulty]", "ApproachRate") => Some(number(ar)),
                 ("[Difficulty]", "OverallDifficulty") => Some(number(od)),

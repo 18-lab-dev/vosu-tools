@@ -14,7 +14,7 @@ command = ["bin/vosu-practice"]
 startup = "on-demand"
 [api]
 read = ["/v1/current", "/v1/timeline", "/v1/preview", "/v1/profiles", "/v1/generated", "/v1/jobs"]
-write = ["/v1/generate", "/v1/profiles", "/v1/jobs", "/v1/delete"]
+write = ["/v1/generate", "/v1/profiles", "/v1/jobs", "/v1/delete", "/v1/open"]
 [permissions]
 host = ["context", "songs:write"]
 [cli]

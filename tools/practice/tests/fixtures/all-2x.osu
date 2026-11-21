@@ -13,9 +13,10 @@ DistanceSpacing: 1.2
 Title: Trainer test
 Artist: 18-LAB
 Creator: Test
-Version:[Original] 2x (240bpm) OD8
+Version:Original 2x
 BeatmapID:0
 BeatmapSetID:456
+Tags:vosu-practice vosu:rate=2 vosu:bpm=240 vosu:od=8
 
 [Difficulty]
 HPDrainRate:5

@@ -5,6 +5,9 @@
 //! per-launch token, and exits when vosu closes its stdin.
 
 pub mod cli;
+mod open;
+
+pub use open::open_with_system;
 
 use std::{io::Write as _, net::Ipv4Addr, path::PathBuf, sync::Arc, time::Duration};
 

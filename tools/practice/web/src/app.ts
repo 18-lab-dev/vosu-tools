@@ -24,7 +24,7 @@ type Current = {
 };
 type PreviewResult = { stats: Stats; version: string; rate: number; windows: Window[]; warnings: string[]; osu: string };
 type Profiles = { active: string | null; profiles: Record<string, Options>; defaults: Options };
-type Entry = { name: string; files: { path: string }[]; warnings: string[]; export: boolean };
+type Entry = { id: string; name: string; files: { path: string }[]; warnings: string[]; export: boolean };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('form');
@@ -150,7 +150,6 @@ function toggle(name: string, label: string, checked: boolean): HTMLLabelElement
   wrap.append(el, ` ${label}`);
   return wrap;
 }
-
 /** Transforms, their options and the difficulty fields for the map's ruleset. */
 function renderRuleset() {
   const mods = $('transforms');
@@ -578,6 +577,22 @@ form.addEventListener('input', () => {
 });
 $('clear-trims').onclick = () => setTrims([]);
 $('play').onclick = () => preview.toggle();
+// Space plays/pauses the preview, ←/→ jump 5 s, anywhere on the page except
+// where those keys already mean something: text and number fields, selects,
+// sliders, and the focused timeline strip (whose arrows nudge the playhead).
+addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('input, select, textarea, [contenteditable], #strip')) return;
+  if (event.key === ' ') {
+    // Also on a focused button, which would otherwise be clicked by Space.
+    event.preventDefault();
+    if (!event.repeat) preview.toggle();
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    preview.seek(preview.outputTime + (event.key === 'ArrowLeft' ? -5000 : 5000));
+  }
+});
 // Preview audio starts muted; the choice is remembered (same key shape as Map
 // preview: `vosu-tools:<tool id>:muted`, "0" = unmuted).
 const MUTE_KEY = 'vosu-tools:practice:muted';
@@ -592,6 +607,19 @@ $('mute').onclick = () => {
   setMuted(muted);
 };
 $('cancel').onclick = () => { if (job) void api(`v1/jobs/${job}`, undefined, 'DELETE').catch(fail); };
+
+/** The "Open lazer exports when generated" setting (on unless turned off).
+ * Older bridges lack `settings()`; the route serves the same values. */
+async function openExports(): Promise<boolean> {
+  try {
+    const values = vosu.settings
+      ? await vosu.settings()
+      : (await (await fetch(`/tools/${encodeURIComponent(vosu.tool.id)}/_settings`, { credentials: 'omit' })).json()).values;
+    return values?.open_exports !== false;
+  } catch {
+    return true;
+  }
+}
 
 form.onsubmit = (e) => {
   e.preventDefault();
@@ -609,10 +637,23 @@ form.onsubmit = (e) => {
         const state = await api<{ state: string; message: string; progress: number; result: Entry | null }>(`v1/jobs/${job}`);
         $('progress').style.setProperty('--v-value', String(state.progress));
         if (state.state === 'done' && state.result) {
-          const path = state.result.files[0]?.path ?? '';
-          say(`${state.message} ${path}`);
+          const entry = state.result;
+          const path = entry.files[0]?.path ?? '';
           const warnings = $('warnings');
-          warnings.replaceChildren(...state.result.warnings.map((w) => Object.assign(document.createElement('li'), { textContent: w })));
+          warnings.replaceChildren(...entry.warnings.map((w) => Object.assign(document.createElement('li'), { textContent: w })));
+          // A lazer export goes straight to the system's .osz handler (lazer
+          // imports it) unless the tool setting turns that off.
+          const open = entry.export && (await openExports());
+          if (!open) {
+            say(`${state.message} ${path}`);
+            break;
+          }
+          try {
+            await api(`v1/open/${entry.id}`, {});
+            say(`Export ready — opened for import into lazer. ${path}`);
+          } catch (e) {
+            say(`Export ready, but opening it failed (${e instanceof Error ? e.message : String(e)}): import ${path} in lazer.`, 'error');
+          }
           break;
         }
         say(state.message, state.state === 'failed' ? 'error' : 'info');

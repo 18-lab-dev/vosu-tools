@@ -106,6 +106,61 @@ pub fn confined(root: &Path, path: &Path) -> Result<PathBuf> {
     );
     Ok(p)
 }
+/// `text` with `[Metadata] BeatmapSetID` set to -1 (added when missing), so
+/// lazer imports it as a new local set.
+pub fn without_online_set(text: &str) -> String {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out: Vec<String> = Vec::new();
+    let mut section = "";
+    let mut done = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            if section == "[Metadata]" && !done {
+                let end = out
+                    .iter()
+                    .rposition(|l: &String| !l.trim().is_empty())
+                    .map_or(0, |p| p + 1);
+                out.insert(end, "BeatmapSetID:-1".into());
+                done = true;
+            }
+            section = line;
+        }
+        if section == "[Metadata]"
+            && line
+                .split_once(':')
+                .is_some_and(|(k, _)| k.trim() == "BeatmapSetID")
+        {
+            out.push("BeatmapSetID:-1".into());
+            done = true;
+            continue;
+        }
+        out.push(raw.to_owned());
+    }
+    out.join(newline) + newline
+}
+/// The `.osz` of a lazer export in the index, checked to still be the file
+/// that was generated (contained in its export folder, same content).
+pub fn export_archive(data: &Path, id: &str) -> Result<PathBuf> {
+    let index = load(data)?;
+    let entry = index
+        .maps
+        .iter()
+        .find(|e| e.id == id)
+        .context("map not in index")?;
+    anyhow::ensure!(entry.export, "only lazer exports are archives to open");
+    let file = entry
+        .files
+        .iter()
+        .find(|f| f.path.extension().is_some_and(|e| e == "osz"))
+        .context("export has no .osz")?;
+    let path = confined(&entry.root, &file.path)?;
+    anyhow::ensure!(
+        hash(&fs::read(&path)?) == file.hash,
+        "the exported .osz changed since it was generated"
+    );
+    Ok(path)
+}
 pub fn delete(data: &Path, id: &str) -> Result<()> {
     let mut index = load(data)?;
     let entry = index
@@ -192,11 +247,20 @@ pub fn generate(
     let windows = map::transform(&text, &o, "")?.windows;
     let audio_name = audio_name(&original, &o, &windows);
     let location = serde_json::to_vec(&(&ctx.client, &b.folder, &b.file))?;
+    // Lazer exports made before they dropped the original BeatmapSetID would
+    // delete the original set on import; a new id keeps an identical request
+    // from returning (and opening) such an export.
+    let format: &[u8] = if ctx.client.as_deref() == Some("lazer") {
+        b"lazer-export-own-set"
+    } else {
+        b""
+    };
     let id = hash_parts(&[
         text.as_bytes(),
         serde_json::to_vec(&o)?.as_slice(),
         original.as_slice(),
         &location,
+        format,
     ]);
     let mut index = load(data)?;
     if let Some(entry) = index.maps.iter().find(|e| e.id == id) {
@@ -316,6 +380,13 @@ pub fn generate(
             }
             output = lines.join("\n") + "\n";
             fs::copy(bg, working.join(name))?;
+        }
+        // lazer marks every set with the imported set's online ID for deletion
+        // (`BeatmapImporter.PreImport`), so an export carrying the original
+        // BeatmapSetID would delete the original set on import. The copy is a
+        // separate local set instead.
+        if lazer {
+            output = without_online_set(&output);
         }
         write_new(&osu_path, output.as_bytes())?;
         newly_created.push(osu_path.clone());

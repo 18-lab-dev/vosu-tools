@@ -256,6 +256,8 @@ fn generated_idempotence_and_delete_safety() {
     )
     .unwrap();
     assert_eq!(a.files[1].path, variant.files[1].path);
+    // A stable copy is a difficulty in Songs, not an archive to open.
+    assert!(store::export_archive(&data, &a.id).is_err());
     store::delete(&data, &a.id).unwrap();
     assert!(file.exists());
     assert!(audio.exists());
@@ -280,7 +282,34 @@ fn generated_idempotence_and_delete_safety() {
             ))
             .is_ok()
     );
+    // The original set's online ID would make lazer delete the original set
+    // on import (it marks sets sharing the ID for deletion).
+    let osu = (0..archive.len())
+        .map(|i| archive.by_index(i).unwrap().name().to_owned())
+        .find(|n| n.ends_with(".osu"))
+        .unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name(&osu).unwrap(), &mut text).unwrap();
+    assert!(INPUT.contains("BeatmapSetID:456"));
+    assert_eq!(
+        map::value(&text, "[Metadata]", "BeatmapSetID").as_deref(),
+        Some("-1")
+    );
+    assert_eq!(
+        map::value(&text, "[Metadata]", "BeatmapID").as_deref(),
+        Some("0")
+    );
     drop(archive);
+    // Only the generated .osz of an export opens, not an archive changed
+    // since it was written.
+    assert_eq!(
+        store::export_archive(&data, &export.id).unwrap(),
+        export.files[0].path.canonicalize().unwrap()
+    );
+    let original = fs::read(&export.files[0].path).unwrap();
+    fs::write(&export.files[0].path, b"replaced").unwrap();
+    assert!(store::export_archive(&data, &export.id).is_err());
+    fs::write(&export.files[0].path, original).unwrap();
     store::delete(&data, &export.id).unwrap();
     assert!(file.exists());
     assert!(audio.exists());

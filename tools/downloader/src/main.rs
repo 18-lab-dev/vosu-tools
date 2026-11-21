@@ -392,7 +392,7 @@ async fn import(
             ))
         }
         "lazer" => {
-            open_file(path)?;
+            open_file(path).await?;
             Ok(Json(
                 json!({"message":"Sent .osz to the operating system file handler. Choose osu!(lazer) if prompted, or drag this archive into lazer. Import completion is client-owned; no internal Realm files were read or written.","path":path}),
             ))
@@ -400,14 +400,10 @@ async fn import(
         _ => Err("client must be stable or lazer".into()),
     }
 }
-fn open_file(path: &std::path::Path) -> Result<(), ApiError> {
-    #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("explorer.exe").arg(path).spawn();
-    #[cfg(not(target_os = "windows"))]
-    let result = std::process::Command::new("xdg-open").arg(path).spawn();
-    result
-        .map(|_| ())
-        .map_err(|_| "cannot open .osz file handler".into())
+async fn open_file(path: &std::path::Path) -> Result<(), ApiError> {
+    vosu_tool_sdk::open_with_system(path)
+        .await
+        .map_err(|e| format!("cannot open .osz file handler: {e}").into())
 }
 #[cfg(test)]
 mod tests {
