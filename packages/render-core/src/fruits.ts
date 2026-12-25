@@ -38,7 +38,9 @@ export const CATCHER_Y = 440 - 76;
 const PLAYFIELD_HEIGHT = 440,
   OBJECT_RADIUS = 64,
   MAX_PIECE_SIZE = 160,
-  FRUITS = ["pear", "grapes", "apple", "orange"] as const;
+  FRUITS = ["pear", "grapes", "apple", "orange"] as const,
+  /** `CatchModRottenFruits`' tint, over each object's own colours. */
+  ROTTEN = [237 / 255, 215 / 255, 163 / 255];
 
 /** osu.Game.Utils.StatelessRNG. */
 export function statelessSingle(seed: number, series = 0): number {
@@ -303,6 +305,14 @@ export function compileCatch(
   };
   const deg = Math.PI / 180;
   const looks = objects.map(look);
+  // Rotten Fruits: objects are dodged, so none goes on the plate or lights
+  // the catcher. What lazer animates after each result (growing, spinning, red
+  // when touched) is not drawn.
+  const rotten = map.visualMods.includes("RF");
+  if (rotten)
+    for (const { layers } of looks)
+      for (const layer of layers)
+        layer.tint = layer.tint.map((c, i) => c * (ROTTEN[i] ?? 1));
 
   // The plate (Catcher.placeCaughtObject): caught fruits and droplets ride
   // on the catcher at half size, behind everything else, stacked by
@@ -380,7 +390,7 @@ export function compileCatch(
   };
   for (let i = 0; i < objects.length; i++) {
     const o = objects[i];
-    if (isCaught(o)) {
+    if (!rotten && isCaught(o)) {
       // Catcher.computePositionInStack: while within 10/64 of the object's
       // display size of a caught one, move by RNG ±that and up to 5 up.
       const display =
@@ -586,7 +596,7 @@ export function compileCatch(
     catcherY: CATCHER_Y,
     catcherScale,
     colour: colourOf,
-    hitLighting: options.hitLighting !== false,
+    hitLighting: !rotten && options.hitLighting !== false,
   });
   return { catcher, hyper, states };
 }

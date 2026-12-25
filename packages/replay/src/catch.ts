@@ -3,7 +3,8 @@
  * palpable object is judged on the first update at or after its time, caught
  * when its x lies within half the catcher's width of the catcher
  * (`Catcher.CanCatch`). The catcher's x comes from the replay, so walking,
- * dashing and hyper-dashes are already in the positions.
+ * dashing and hyper-dashes are already in the positions. Rotten Fruits turns
+ * the judgement around: what the catcher touches is missed.
  */
 import type { Beatmap } from "@vosu-tools/osu-parse";
 import { catchObjects, f32 } from "@vosu-tools/ruleset-convert";
@@ -104,6 +105,7 @@ export function simulateCatch(replay: Replay, map: Beatmap, options: CatchSimula
     mods = replayMods(replay);
   if (mods.some((m) => m.acronym === "RX" || m.acronym === "AT" || m.acronym === "CN"))
     throw new Error("Relax and autoplay replays are not judged from input");
+  const rotten = mods.some((m) => m.acronym === "RF");
   const objects = catchObjects(map),
     frames = replay.frames,
     half = halfCatchWidth(map.difficulty.cs);
@@ -126,7 +128,8 @@ export function simulateCatch(replay: Replay, map: Beatmap, options: CatchSimula
     });
     perfect.push(outcome(true));
     const x = catcherAt(frames, o.time);
-    outcomes.push({ ...outcome(o.x >= x - half && o.x <= x + half), catcher: x });
+    const touched = o.x >= x - half && o.x <= x + half;
+    outcomes.push({ ...outcome(touched !== rotten), catcher: x });
   });
   // Judged in time order; objects due together resolve in beatmap order.
   const order = outcomes.map((o, i) => ({ o, i }));

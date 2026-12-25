@@ -4,6 +4,7 @@ import { catchObjects } from "../../ruleset-convert/src/index";
 import {
   catcherAt,
   halfCatchWidth,
+  judgeReplay,
   lazerMultiplier,
   osuHitWindows,
   parseReplay,
@@ -245,6 +246,26 @@ describe("osu!catch judgement simulation", () => {
     const sim = simulateCatch(header(2, frames(0, 3200, dropped), LAZER), map, { baseDifficulty: map.difficulty });
     expect(sim.counts.miss).toBe(1);
     expect(sim.events.find((e) => e.time === 1600)).toMatchObject({ result: "miss", combo: 0 });
+  });
+  test("Rotten Fruits misses what the catcher touches and pays a tenth", () => {
+    const rotten = (at: (time: number) => { x: number; y: number; keys: number }) => {
+      const replay = header(2, frames(0, 3200, at), LAZER);
+      replay.lazer = { ...lazerInfo({}, {}, 0), mods: [{ acronym: "RF" }] };
+      return replay;
+    };
+    const touched = judgeReplay(rotten(follow), map).simulation;
+    expect(touched.counts).toMatchObject({ n300: 0, n100: 0, n50: 0 });
+    // Only the fruit at 1600 (x 400) is touched from x 400.
+    const dodged = judgeReplay(
+      rotten((time) => ({ x: time > 1550 && time < 1650 ? 400 : 512, y: 0, keys: 0 })),
+      map,
+    ).simulation;
+    expect(dodged.counts.miss).toBe(1);
+    expect(dodged.events.find((e) => e.time === 1600)).toMatchObject({ result: "miss", combo: 0 });
+    expect(judgeReplay(rotten(() => ({ x: 512, y: 0, keys: 0 })), map).simulation.events.at(-1)).toMatchObject({
+      accuracy: 1,
+      score: 100000,
+    });
   });
   test("HR applies to the catcher width", () => {
     const hr = applyMods(map, [{ acronym: "HR" }]);

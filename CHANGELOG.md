@@ -27,6 +27,7 @@
 ### Replay renderer
 
 - Overlays reading Map analysis ratings during a mania replay with Invert get the inverted chart's ratings, as the live service gives them.
+- **osu!catch replays with lazer's new Rotten Fruits mod (RF, osu! 2026.1223) are judged as lazer judges them**: touching a fruit is the miss, there are no hyper-dashes, and the score multiplier is 0.1. Fruits get the mod's brown tint and never land on the plate. Map preview shows the tint and leaves hyper-dashes out too.
 
 ## 0.4.4 - 2026-10-29
 

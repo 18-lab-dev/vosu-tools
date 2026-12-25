@@ -275,7 +275,7 @@ export function lazerMultiplier(
       else if (a === "HR" || a === "FL") multiplier *= customised(mod) ? 1 : 1.12;
       else if (a === "HD") multiplier *= customised(mod) ? 1 : 1.06;
       else if (a === "CL") multiplier *= version < 30000017 ? 0.96 : 1;
-      else if (a === "RX") multiplier *= 0.1;
+      else if (a === "RX" || a === "RF") multiplier *= 0.1;
     } else if (version < 30000017) {
       if (a === "EZ" || a === "NF" || a === "DA") multiplier *= 0.5;
       else if (["HT", "DC", "DT", "NC"].includes(a)) multiplier *= rateV1(speedOf(mod));

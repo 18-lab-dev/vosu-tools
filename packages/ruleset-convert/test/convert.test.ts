@@ -115,3 +115,12 @@ test("catch keeps the map and adds lazer's fruits, offsets and hyper-dashes", ()
   );
   expect(plain.every((o) => o.x >= 0 && o.x <= 512)).toBe(true);
 });
+
+test("Rotten Fruits turns hyper-dashes off and moves nothing", () => {
+  const map = parseOsu(
+    "osu file format v14\n[General]\nMode: 2\n[Difficulty]\nCircleSize:4\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n0,192,1000,5,0\n512,192,1100,1,0\n",
+  );
+  const plain = catchObjects(applyMods(map, []));
+  expect(plain.map((o) => o.hyper)).toEqual([true, false]);
+  expect(catchObjects(applyMods(map, [{ acronym: "RF" }]))).toEqual(plain.map((o) => ({ ...o, hyper: false })));
+});

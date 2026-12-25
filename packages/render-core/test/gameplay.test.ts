@@ -155,6 +155,32 @@ describe("osu!catch from a replay", () => {
     }, regions);
     expect(offPlate(missed).map((d) => [d[4], d[13]])).toEqual([[1500, Profile.plateDrop]]);
   });
+  test("Rotten Fruits tints the fruit and keeps the plate and catcher clean when it is dodged", () => {
+    const judgements = [1000, 1500, 2200].map((time, note) => ({
+      time, result: "great" as const, note, object: "fruit" as const, x: 256, y: 0, combo: note + 1, catcher: 0,
+    }));
+    const lit = regionsOf({
+      "fruit-catcher-idle": [300, 320], "fruit-pear": [128, 128], "fruit-grapes": [128, 128], "fruit-apple": [128, 128],
+      "vosu-catch-explosion-1": [64, 256], "vosu-catch-explosion-2": [8, 64],
+    });
+    const drawn = (visualMods: string[]) => {
+      const scene = compileScene({ ...catchMap, visualMods }, { input: frames([0, 0, 0]), judgements }, lit);
+      const all = Array.from({ length: scene.count }, (_, i) => scene.data.slice(i * 24, i * 24 + 24));
+      return {
+        plate: all.filter((d) => d[12] === 30 || (d[12] === 35 && (d[13] === Profile.plateDrop || d[13] === Profile.plateExplode))).length,
+        light: all.filter((d) => d[12] === 35 && (d[13] === Profile.catchBeam || d[13] === Profile.catchGlow)).length,
+        fruit: all.filter((d) => d[12] === 24).map((d) => [...d.slice(8, 11)]),
+      };
+    };
+    const plain = drawn([]), rotten = drawn(["RF"]);
+    expect(plain.plate).toBeGreaterThan(0);
+    expect(plain.light).toBeGreaterThan(0);
+    expect(rotten).toMatchObject({ plate: 0, light: 0 });
+    expect(rotten.fruit.length).toBe(plain.fruit.length);
+    for (const [i, colour] of plain.fruit.entries())
+      for (const [c, channel] of [237, 215, 163].entries())
+        expect(rotten.fruit[i][c]).toBeCloseTo((colour[c] * channel) / 255, 5);
+  });
 });
 
 describe("osu!mania from a replay", () => {

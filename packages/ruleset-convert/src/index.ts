@@ -181,5 +181,7 @@ export function catchObjects(map: Beatmap): CatchObject[] {
   // maps; `applyMods` already mirrors osu! maps before they are converted).
   if (map.mode === 2 && map.visualMods.includes("MR"))
     for (const o of objects) o.x = 512 - o.x;
+  // CatchModRottenFruits turns every hyper-dash off.
+  if (map.visualMods.includes("RF")) for (const o of objects) o.hyper = false;
   return objects;
 }
