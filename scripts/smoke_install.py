@@ -20,7 +20,8 @@ DASHBOARD = 'http://127.0.0.1:25151'
 OVERLAY = 'http://127.0.0.1:25150'
 READ_ROUTES = {'practice': '/v1/generated', 'map-analysis': '/v1/beatmap/current',
                'replay-renderer': '/v1/presets', 'server-pp': '/v1/servers',
-               'skin-studio': '/v1/library', 'downloader': '/v1/state'}
+               'skin-studio': '/v1/library', 'downloader': '/v1/state',
+               'lazer-library': '/v1/status'}
 
 
 def http(path, *, dashboard=True, method='GET', data=None, headers=None):
@@ -156,7 +157,8 @@ ALLOWED_IPS = "127.0.0.1,localhost,absolute"
                             assert session_status == 200, session_body
                             read_headers['X-Vosu-Tool-Session'] = json.loads(session_body)['session']
                         status, body, content_type = http('/tools/' + identity + '/api' + route, dashboard=False, headers=read_headers)
-                        assert status in (200, 400, 404, 409, 422, 503) and 'json' in content_type, (identity, status, body)
+                        # No osu! runs here: Map analysis answers 502 for the selected map.
+                        assert status in (200, 400, 404, 409, 422, 502, 503) and 'json' in content_type, (identity, status, body)
                         item['read_route'] = route
                         item['read_status'] = status
                         item['read_response'] = json.loads(body)

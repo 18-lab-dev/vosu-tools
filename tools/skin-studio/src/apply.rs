@@ -1776,16 +1776,19 @@ mod tests {
         assert!(safe_target(dir.path(), "a/b.png").is_ok());
     }
 
-    /// A stand-in lazer: a copy of bash named `osu!` beside an `osu.Game.dll`,
-    /// in a fake `/proc` entry. bash sources `BASH_ENV` before running its
-    /// "script" (the .osk), which records the path instead.
+    /// A stand-in lazer: a file named `osu!` beside an `osu.Game.dll`, in a fake
+    /// `/proc` entry. What gets launched is a copy of bash with a neutral name,
+    /// because a running vosu would take a process called `osu!` for the game.
+    /// bash sources `BASH_ENV` before running its "script" (the .osk), which
+    /// records the path instead.
     #[cfg(target_os = "linux")]
     #[test]
     fn lazer_is_found_and_receives_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("lazer");
         fs::create_dir(&bin).unwrap();
-        fs::copy("/bin/bash", bin.join("osu!")).unwrap();
+        fs::write(bin.join("osu!"), b"").unwrap();
+        fs::copy("/bin/bash", bin.join("stand-in")).unwrap();
         fs::write(bin.join("osu.Game.dll"), b"").unwrap();
         let record = dir.path().join("record.txt");
         let hook = dir.path().join("hook.sh");
@@ -1808,8 +1811,9 @@ mod tests {
         )
         .unwrap();
         std::os::unix::fs::symlink(dir.path(), proc.join("12/cwd")).unwrap();
-        let lazer = lazer_in(&proc).unwrap();
+        let mut lazer = lazer_in(&proc).unwrap();
         assert_eq!(lazer.exe, bin.join("osu!"));
+        lazer.exe = bin.join("stand-in");
         let osk = dir.path().join("Skin [vosu edit 1].osk");
         fs::write(&osk, b"PK").unwrap();
         launch(&lazer, &osk).unwrap();
