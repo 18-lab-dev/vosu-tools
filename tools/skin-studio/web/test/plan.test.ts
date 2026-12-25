@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   compose,
   groupFiles,
+  inPlaceRemovals,
   keepGeneral,
   maniaGroup,
   type Plan,
@@ -110,6 +111,39 @@ test("element matching covers @2x, frames and wildcards", () => {
     "sliderb-2.png",
   ]);
   expect(frames(base.files, "hitcircle")).toEqual([]);
+});
+
+test("lazer's layout files stay with the base, whatever is picked", () => {
+  // `Skin` reads `<GlobalSkinnableContainers>.json`; `skininfo.json` names the
+  // class the skin is built on. A layout a later lazer adds must survive too.
+  const layouts = [
+    "MainHUDComponents.json",
+    "SongSelect.json",
+    "Playfield.json",
+    "Results.json",
+    "skininfo.json",
+    "LaterScreen.json",
+  ];
+  const lazer = { ...base, key: "lazer:a", files: [...base.files, "ranking-panel.png", ...layouts] };
+  const source = { ...other, key: "lazer:b", files: [...other.files, "ranking-panel.png", "Results.json", "skininfo.json"] };
+  for (const pick of [
+    { kind: "skin" as const, key: source.key },
+    { kind: "default" as const },
+    { kind: "blank" as const },
+  ]) {
+    const { plan } = compose(
+      {
+        name: "Mix",
+        base: lazer.key,
+        picks: Object.fromEntries(groups.map((g) => [g.id, pick])),
+        inPlace: true,
+      },
+      new Map([lazer, source].map((s) => [s.key, s])),
+    );
+    expect(copied(plan, lazer.key)).toEqual(expect.arrayContaining(layouts));
+    expect(copied(plan, source.key).filter((f) => f.endsWith(".json"))).toEqual([]);
+    expect(inPlaceRemovals(plan, lazer).filter((f) => f.endsWith(".json"))).toEqual([]);
+  }
 });
 
 test("a base plus one group swaps exactly that group's files and keys", () => {
