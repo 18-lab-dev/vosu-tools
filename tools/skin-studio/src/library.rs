@@ -226,10 +226,11 @@ pub async fn settings(app: &App) -> Settings {
     app.client.settings().await.unwrap_or_default()
 }
 
-/// `Name:` from a skin.ini `[General]` section.
+/// `Name:` from a skin.ini `[General]` section. lazer writes its skin.ini
+/// files with a BOM (`SkinImporter.UpdateSkinIniMetadata`).
 pub fn ini_name(text: &str) -> Option<String> {
     let mut general = false;
-    for line in text.lines() {
+    for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.trim();
         if let Some(header) = line.strip_prefix('[') {
             general = header.trim_end_matches(']').trim() == "General";
@@ -396,7 +397,7 @@ struct LazerSkins {
 struct LazerSkin {
     id: serde_json::Value,
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "author")]
     creator: Option<String>,
     #[serde(default)]
     builtin: Option<String>,
@@ -404,6 +405,10 @@ struct LazerSkin {
     content_hash: Option<String>,
     #[serde(default)]
     files: Option<usize>,
+}
+/// No author when it is empty, as lazer 2026.1223 stores a skin without one.
+fn author<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    Ok(Option::<String>::deserialize(value)?.filter(|author| !author.trim().is_empty()))
 }
 pub fn lazer_id(id: &serde_json::Value) -> String {
     match id {
@@ -922,6 +927,15 @@ mod tests {
         assert!(skin_source(&dir.path().join("bad.osk")).is_err());
     }
     #[test]
+    fn lazer_skins_without_an_author_have_no_creator() {
+        let list: LazerSkins = serde_json::from_str(
+            r#"{"skins":[{"id":"a","name":"A","creator":"c"},{"id":"b","name":"B","creator":""},{"id":"d","name":"D","creator":null},{"id":"e","name":"E"}]}"#,
+        )
+        .unwrap();
+        let creators: Vec<_> = list.skins.iter().map(|s| s.creator.as_deref()).collect();
+        assert_eq!(creators, [Some("c"), None, None, None]);
+    }
+    #[test]
     fn reads_general_name() {
         assert_eq!(
             ini_name(
@@ -929,6 +943,11 @@ mod tests {
             )
             .as_deref(),
             Some("Proof Skin")
+        );
+        // As lazer writes it.
+        assert_eq!(
+            ini_name("\u{feff}[General]\nName: No Ini\nAuthor: \nVersion: latest\n").as_deref(),
+            Some("No Ini")
         );
         assert_eq!(ini_name("[Colours]\nName: x\n"), None);
     }

@@ -29,6 +29,10 @@
 - Overlays reading Map analysis ratings during a mania replay with Invert get the inverted chart's ratings, as the live service gives them.
 - **osu!catch replays with lazer's new Rotten Fruits mod (RF, osu! 2026.1223) are judged as lazer judges them**: touching a fruit is the miss, there are no hyper-dashes, and the score multiplier is 0.1. Fruits get the mod's brown tint and never land on the plate. Map preview shows the tint and leaves hyper-dashes out too.
 
+### Skin studio
+
+- Lazer skins without an author, which osu! 2026.1223 no longer calls "Unknown", are credited by name alone instead of "by" nobody. Added skin folders and `.osk` files whose skin.ini lazer wrote are listed under their skin name instead of their file name.
+
 ## 0.4.4 - 2026-10-29
 
 Replay renderer updates to **0.3.2** and Practice to **0.1.5**. **Replay renderer's HUD position settings are renamed (`hud.<layer>.margin_x`/`.margin_y`) and `note_speed` is removed: presets holding the old values drop them and use the defaults.**
