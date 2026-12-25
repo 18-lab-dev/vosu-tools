@@ -22,7 +22,7 @@ pub async fn open_with_system(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "windows")]
     {
         let mut command = Command::new("explorer.exe");
-        command.arg(path);
+        command.arg(plain(&path.display().to_string()));
         command.spawn().map(drop)
     }
     // Not xdg-open first: outside GNOME/KDE it types files with `file`, which
@@ -40,6 +40,16 @@ pub async fn open_with_system(path: &Path) -> io::Result<()> {
             }
             result => result,
         }
+    }
+}
+
+/// A canonical Windows path (`\\?\C:\…`, `\\?\UNC\server\…`) in the plain
+/// form; Explorer does not parse the canonical one and opens nothing.
+#[cfg(any(target_os = "windows", test))]
+fn plain(path: &str) -> String {
+    match path.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => path.strip_prefix(r"\\?\").unwrap_or(path).to_owned(),
     }
 }
 
@@ -85,6 +95,18 @@ async fn run(mut command: Command, handoff: Duration) -> io::Result<()> {
         Some(detail) => format!("{program} failed ({status}): {detail}"),
         None => format!("{program} failed ({status})"),
     }))
+}
+
+#[cfg(test)]
+#[test]
+fn explorer_gets_the_plain_form_of_a_canonical_path() {
+    for (path, expected) in [
+        (r"\\?\C:\exports\a b.osz", r"C:\exports\a b.osz"),
+        (r"\\?\UNC\nas\maps\a.osz", r"\\nas\maps\a.osz"),
+        (r"D:\a.osz", r"D:\a.osz"),
+    ] {
+        assert_eq!(plain(path), expected);
+    }
 }
 
 #[cfg(all(test, unix))]
