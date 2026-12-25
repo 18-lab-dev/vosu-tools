@@ -1,58 +1,74 @@
 # Changelog
 
-## Unreleased
+## 0.4.4 - 2026-12-25
 
-### Beatmap downloader
+For vosu 1.2, all versions. The vosu 2.0 previews do not use these packages.
 
-- **Import to lazer** opens the `.osz` with `gio open` (falling back to `xdg-open`) on Linux. On desktops other than GNOME and KDE, `xdg-open` saw an `.osz` as a plain zip and could open it in an archive manager instead of osu!lazer.
+| Tool | Version |
+| --- | --- |
+| Map analysis | 0.4.0 |
+| Replay renderer | 0.3.2 |
+| Practice | 0.1.5 |
+| Skin studio | 0.5.1 |
+| Map preview | 0.2.4 |
+| Lazer library | 0.2.2 |
+| Beatmap downloader | 0.1.2 |
 
-### Lazer library
+Server pp calculator stays at 0.1.0; nothing in it changed.
 
-- Libraries of any size load instead of failing with "Realm index exceeds 256 MiB estimated JSON heap", which also emptied Skin studio's lazer skin list. The index is now built row by row as lazer's Realm file is read, with no cap on library size: refreshing a 21,000-difficulty library peaks at 61 MiB instead of over 200 MiB.
+**Before you update:**
+
+- **Replay renderer:** if you moved the score, accuracy, combo or health bar, place them again. Saved positions and the Note movement multiplier are dropped; everything else in your presets is kept.
+
+### Practice
+
+- **Practice copies now work with osu!lazer.** Earlier versions stopped on every lazer map with "supported audio: MP3, OGG Vorbis, WAV". A lazer copy is a map set of its own, so importing it leaves the original set alone.
+- When a lazer copy is ready, it opens straight away, so lazer imports it without you looking for the file. Turn off **Open lazer exports when generated** in the tool's settings if you do not want that. Stable copies and the command line work as before.
+- Stable maps whose audio file has the wrong extension work too. FLAC audio is still not supported.
+- Shorter difficulty names: the original name plus only what tells copies apart, such as `Abyss 0.9x +MR trim 1:05-1:40`. The other settings (BPM, OD, AR, HP, CS, seed and so on) are in the map's tags, where osu!'s search finds them. The mapper's own tags stay.
+- Space plays and pauses the preview; ←/→ jump 5 seconds.
+
+### Replay renderer
+
+- Score, accuracy, combo and the health bar are drawn with the replay's skin and move as they do in lazer with a classic skin. Skins without these images, and the built-in Argon and Triangles looks, get the classic skin's style.
+- osu!mania shows the combo over the stage, where the skin puts it. osu!catch has no separate combo any more, because the catcher shows it, as in lazer.
+- osu!mania replays can scroll upwards: turn on **Upscroll** in the replay's settings. Replays do not record the player's direction, so it is off until you set it.
+- The score, accuracy, combo and health bar start where lazer puts them. Their saved position settings have new names (`hud.<layer>.margin_x` and `.margin_y` instead of `.dx` and `.dy`), and `note_speed` is gone, also from the command line.
+- The images beside a mania stage are no longer cut off at the sides.
+- A map without a usable background image renders on black instead of failing.
+- In the layout editor, a full-screen health bar or a large playfield no longer blocks clicks on the smaller parts on top of it.
+- Replays with osu!catch's new Rotten Fruits mod (osu!lazer 2026.1223) are judged correctly: touching a fruit is the miss. The fruits have the mod's brown tint.
+- Overlays that show Map analysis ratings get the ratings of the inverted chart for a mania replay with Invert.
 
 ### Map analysis
 
-- **lazer's Invert mod (IN) is applied.** Following the game with Invert on no longer fails with "unsupported mod IN": every mania calculator, the stars and pp, LN statistics, timelines and sections rate the inverted chart as osu!lazer 2026.1005 builds it, also on standard maps played as mania. The bar shows "Invert"; the CLI takes `--mods IN`.
-- **≈ LN dan (ours)**, experimental, for 4K, 6K and 7K charts with 30% or more holds: Quaver against the 4K LN Dan Courses (1st–17th, ± 1.2), Prism's LN rating against the 6K LN Dan Course (Start–Finish, ± 0.6) and Prism against Jinjin's 7K LN dans (0th–Stellium, ± 0.7). ± is each ladder's held-out error on its own courses. Shown as a readout (setting **Show LN dan estimate**), in the CLI and as `danln` in the API.
-- Pre-v5 mania charts with sliders or spinners are rated instead of failing with "cannot match the chart's slider and spinner lines to its objects".
-- Timelines run to the chart's last release instead of its last head, so a chart ending in long holds (every chart under Invert) shows and lets you select its end.
-
-### Practice
-
-- **Importing a lazer export no longer deletes the original beatmap set.** Exports kept the original `BeatmapSetID`, and lazer marks any set sharing an imported set's online ID for deletion (purged when lazer next starts). Exports are now their own local set (`BeatmapSetID:-1`), and an export made before this fix is never reused for an identical request. If an import removed a set, restore it in lazer with Settings → Maintenance → **Restore all recently deleted beatmaps** before restarting lazer.
-- Shorter difficulty names: a practice copy is named after its source difficulty plus only what tells copies apart (`Abyss 0.9x +MR trim 1:05-1:40`, each part when it applies). BPM, OD/AR/HP/CS, the seed and mirror axis move to the map's tags (`vosu-practice vosu:rate=0.9 vosu:bpm=136.8 vosu:od=8 …`), where osu! search finds them. The mapper's own tags are kept.
-- The preview plays and pauses with Space; ←/→ jump 5 seconds.
-- A finished lazer export opens straight away: the page hands the `.osz` to the system, so osu!lazer imports it instead of you finding the file. Turn it off with the **Open lazer exports when generated** setting. Stable copies and the CLI are unchanged.
-
-### Replay renderer
-
-- Overlays reading Map analysis ratings during a mania replay with Invert get the inverted chart's ratings, as the live service gives them.
-- **osu!catch replays with lazer's new Rotten Fruits mod (RF, osu! 2026.1223) are judged as lazer judges them**: touching a fruit is the miss, there are no hyper-dashes, and the score multiplier is 0.1. Fruits get the mod's brown tint and never land on the plate. Map preview shows the tint and leaves hyper-dashes out too.
+- **lazer's Invert mod works.** With Invert on, the page no longer stops with "unsupported mod IN"; all ratings, pp, timelines and sections are for the inverted chart. On the command line, use `--mods IN`.
+- **New, experimental: an estimated LN dan** for 4K, 6K and 7K charts in which at least 30% of the notes are holds. It compares the chart with the LN dan courses and shows how far off it can be (± 1.2 dans for 4K, ± 0.6 for 6K, ± 0.7 for 7K). It is an estimate, not a clear. **Show LN dan estimate** in the settings turns it off.
+- Very old mania charts (file format 4 and older) with sliders or spinners get ratings instead of an error.
+- Timelines reach the end of the chart's last hold, not only its last note.
+- Charts are rated again the first time you open them after the update, so that first time takes a little longer.
 
 ### Skin studio
 
-- Lazer skins without an author, which osu! 2026.1223 no longer calls "Unknown", are credited by name alone instead of "by" nobody. Added skin folders and `.osk` files whose skin.ini lazer wrote are listed under their skin name instead of their file name.
+- Lazer skins without an author are credited by name alone. osu!lazer 2026.1223 no longer calls their author "Unknown", which left "by" with nothing after it.
+- Added skin folders and `.osk` files that lazer has written are listed under the skin's name instead of the file's name.
 
-## 0.4.4 - 2026-10-29
+### Map preview
 
-Replay renderer updates to **0.3.2** and Practice to **0.1.5**. **Replay renderer's HUD position settings are renamed (`hud.<layer>.margin_x`/`.margin_y`) and `note_speed` is removed: presets holding the old values drop them and use the defaults.**
+- With osu!catch's Rotten Fruits mod on, fruits have the mod's tint and there are no hyper-dashes.
 
-Map preview 0.2.4 and Skin studio 0.5.1 include the shared mania configuration changes (`ComboPosition` is now read); their behaviour is unchanged. Other tool versions are unchanged.
+### Lazer library
 
-### Practice
+- Very large lazer libraries load. They failed with "Realm index exceeds 256 MiB estimated JSON heap", which also left Skin studio without lazer skins. Reading the library also takes much less memory.
 
-- Generating a map no longer fails with "supported audio: MP3, OGG Vorbis, WAV" on lazer, whose audio files carry no extension, or on stable maps whose audio extension doesn't match its format. The audio format is now read from the file itself.
+### Beatmap downloader
 
-### Replay renderer
+- On Linux, **Import to lazer** opens the map in lazer. On desktops other than GNOME and KDE it could open an archive manager instead.
 
-- Score, accuracy and the health bar are drawn with the track's skin as lazer's legacy HUD draws them: the `ScorePrefix` font with `ScoreOverlap`, rolling counters, and `scorebar-bg`/`-colour`/`-marker` (or the old-style `ki` images) with the initial fill, low-health colours, bulge and flash. Skins lacking them and built-in looks use original drawings of the classic skin's.
-- Combo uses the skin's `ComboPrefix` font and each ruleset's legacy counter: osu! and taiko's bottom-left counter with its pop-out, mania's counter over the stage at the skin's `ComboPosition` with its hit stretch and `ColourBreak` break pop-out. osu!catch has no HUD combo, as in lazer (the catcher shows it), and loses its Combo switch.
-- **The Note movement multiplier (`note_speed`) is removed.** Presets holding it drop the value; `--set note_speed=…` is now an unknown setting.
-- mania tracks can use upscroll (**Upscroll** in the track's settings, `mania.scroll_up`): the stage, notes and combo counter flip as in lazer, and overlays are told the direction. Replays don't record the client's scroll direction, so it is off until set per track or in a player preset.
-- HUD layers are placed in lazer's UI units at lazer's default positions, so full-screen `scorebar-bg` art lines up. **The position settings are now `hud.<layer>.margin_x`/`.margin_y`; presets saved with `hud.<layer>.dx`/`.dy` drop those values and use the new defaults.** Accuracy's vertical margin is measured from the score's bottom edge.
-- In the layout editor, larger boxes sit under smaller ones, so a full-screen health bar or a big playfield never blocks clicking the score, accuracy or other layers on top of it, even while selected.
-- Mania `mania-stage-left`/`-right` images are no longer cut at the 4:3 view; they reach the cell's edges as in lazer.
-- A map whose background image is missing, outside its folder or undecodable renders on black instead of failing to load.
+### Known problems
+
+- A practice copy of a map with an MP3 can play its music up to 51 ms late. This is not new in this version. Maps with OGG or WAV audio are on time.
+- Skin studio cannot apply a draft that changes about a thousand files or more at once. It stops and leaves the skin as it was. This is not new either.
 
 ## 0.4.3 - 2026-10-28
 

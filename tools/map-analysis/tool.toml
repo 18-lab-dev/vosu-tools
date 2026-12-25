@@ -1,7 +1,7 @@
 manifest_version = 1
 id = "map-analysis"
 name = "Map analysis"
-version = "0.3.0"
+version = "0.4.0"
 description = "Selected-map analysis for every osu! ruleset: official stars and skills, pp accuracy targets, section timelines and retained mania calculators."
 author = "18-LAB"
 icon = "art/icon.svg"

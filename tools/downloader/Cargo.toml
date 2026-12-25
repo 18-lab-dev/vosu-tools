@@ -1,6 +1,6 @@
 [package]
 name = "vosu-downloader"
-version = "0.1.1"
+version = "0.1.2"
 description = "Context-aware, polite beatmap discovery and download queue"
 edition.workspace = true
 rust-version.workspace = true
